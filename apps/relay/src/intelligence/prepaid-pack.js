@@ -15,9 +15,11 @@ export async function prepaidMerchant(env) {
   if (cfg.sandbox || missing) return { ready: false, authenticated: false, reason: cfg.sandbox ? 'sandbox' : missing };
   const previous = probes.get(env);
   if (previous && previous.until > Date.now()) return previous.result;
-  const result = paypalCredentialCheck(env).then(
-    ({ credentials_valid, checkout_enabled }) => ({ ready: credentials_valid && checkout_enabled,
-      authenticated: credentials_valid, reason: checkout_enabled ? null : 'merchant_activation_pending' }),
+  const result = paypalCredentialCheck(env, { verifyPrepaidWebhook: true }).then(
+    ({ credentials_valid, checkout_enabled, webhook_verified }) => {
+      const reason = !webhook_verified ? 'paypal_webhook_unverified' : !checkout_enabled ? 'merchant_activation_pending' : null;
+      return { ready: !reason && credentials_valid, authenticated: credentials_valid, webhook_verified, reason };
+    },
     error => ({ ready: false, authenticated: false, reason: error.code || 'provider_unavailable' }),
   );
   probes.set(env, { until: Date.now() + 60000, result });

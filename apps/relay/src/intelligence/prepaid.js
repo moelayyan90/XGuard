@@ -18,7 +18,8 @@ export async function prepaidCheckout(req, env) {
     const merchant = await prepaidMerchant(env);
     const ledger = merchant.ready ? await checkoutReadiness(env) : null;
     return Response.json({ amount_cents: prepaidPack.card_amount_cents, currency: 'USD',
-      units: prepaidPack.units, merchant_authenticated: merchant.authenticated, ready: Boolean(prepaidWriter && merchant.ready && ledger?.ready),
+      units: prepaidPack.units, merchant_authenticated: merchant.authenticated, webhook_verified: merchant.webhook_verified === true,
+      ready: Boolean(prepaidWriter && merchant.ready && ledger?.ready),
       reason: merchant.reason ?? ledger?.blockers[0] ?? (prepaidWriter ? null : 'prepaid_reader_rollout') });
   }
   // The public pack endpoint always supplies its own product, amount and input.
