@@ -1,0 +1,38 @@
+name: Inspect existing merchant connection
+on:
+  push:
+    branches: [ops/retire-local-verifier-20261202]
+    paths: [.github/workflows/inspect-existing-merchant-connection.yml]
+permissions: {}
+jobs:
+  bindings:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Inspect only availability of the known production merchant bindings
+        env:
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_API: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const root='https://api.cloudflare.com/client/v4/accounts/'+process.env.CF_ACCOUNT+'/workers/scripts/xguard-mainnet';
+          const token=(process.env.CF_API||'').trim().replace(/^Bearer\s+/i,'').replace(/^"(.*)"$/,'$1');
+          assert.ok(token && process.env.CF_ACCOUNT, 'Cloudflare release identity unavailable');
+          async function get(path) {
+            const r=await fetch(root+path,{headers:{authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(15000)});
+            assert.equal(r.status,200,'Cloudflare metadata unavailable');
+            const data=await r.json();assert.equal(data.success,true);return data.result;
+          }
+          const deployments=await get('/deployments');
+          const now=deployments.deployments??deployments;
+          const active=now.toSorted((a,b)=>Date.parse(b.created_on)-Date.parse(a.created_on))[0];
+          for(const v of active.versions.filter(v=>v.percentage>0)){
+            const details=await get('/versions/'+v.version_id);
+            const bindings=details.resources?.bindings;
+            assert.ok(Array.isArray(bindings),'Cloudflare omitted binding metadata');
+            const names=['PAYPAL_ENVIRONMENT','PAYPAL_ENABLED','PAYPAL_VERIFIED_EMAIL','PAYPAL_CLIENT_ID','PAYPAL_CLIENT_SECRET','PAYPAL_MERCHANT_ID','PAYPAL_WEBHOOK_ID'];
+            const presence=Object.fromEntries(names.map(name=>[name,bindings.some(b=>b.name===name)]));
+            console.log(JSON.stringify({merchant_bindings_present:presence,transactions_submitted:0}));
+          }
+          JS
