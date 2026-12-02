@@ -92,6 +92,9 @@ try {
   const duplicate=await Promise.all(Array.from({length:5},()=>value(job('repeat-same-key'))));
   assert.equal(duplicate.filter(x=>!x.replayed).length,1);for(const x of duplicate)assert.deepEqual(x.receipt,duplicate[0].receipt);
   assert.equal(duplicate[0].receipt.payload.units,1);assert.equal((await balance()).remaining_units,999);
+  assert.deepEqual((await value(http(base+'/operations/repeat-same-key',undefined,h))).receipt,duplicate[0].receipt);
+  await value(http(base+'/operations/never-delivered',undefined,h),404);
+  await value(http(base+'/operations/repeat-same-key',undefined,{'x-xguard-checkout-token':'b'.repeat(64)}),404);
   await value(op('tools',{task:'diagnosis'},'repeat-same-key'),409);
   await value(op('facts',{fact:'npm/absent/latest-version'},'missing-source'),503);
   await value(op('tools',{task:'fact'},'rail-conflict',{'payment-signature':'invalid'}),400);

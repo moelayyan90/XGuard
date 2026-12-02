@@ -35,7 +35,7 @@ async function readResult(storage, q) {
 }
 export async function actionState(state, env, action, body) {
   try {
-    if (['prepaid-balance', 'prepaid-check', 'prepaid-deliver'].includes(action)) return json(await prepaidState(state.storage, action, body));
+    if (['prepaid-balance', 'prepaid-check', 'prepaid-deliver', 'prepaid-recover'].includes(action)) return json(await prepaidState(state.storage, action, body));
     if (action === 'admit') return json(await state.storage.transaction(async tx => {
       const day = stamp().slice(0, 10), old = await tx.get('action:admission'), rate = old?.day === day ? old : { day, orders: 0, actors: {} };
       const limit = Math.min(1000, Math.max(1, Number(env.XGUARD_ACTION_DAILY_ORDERS) || 100));
