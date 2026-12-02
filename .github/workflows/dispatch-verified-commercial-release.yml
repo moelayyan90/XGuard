@@ -1,0 +1,43 @@
+name: Dispatch the verified commercial release
+on:
+  push:
+    branches: [ops/retire-local-verifier-20261202]
+    paths: [.github/workflows/dispatch-verified-commercial-release.yml]
+permissions: {}
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Use the normal release workflow for an already tested, merged tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: '650'
+          MERGED: '06965dc9d3d5be42b32404c799d30f0695d79f2a'
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          pr=$(gh api "$api/pulls/$PR")
+          jq -e --arg merged "$MERGED" '.base.ref == "main" and .merged and .merge_commit_sha == $merged' <<<"$pr" >/dev/null
+          head=$(jq -r .head.sha <<<"$pr")
+          expected=$(gh api "$api/git/commits/$head" --jq '.tree.sha')
+          test "$(gh api "$api/git/commits/$MERGED" --jq '.tree.sha')" = "$expected"
+          test "$(gh api "$api/git/ref/heads/main" --jq '.object.sha')" = "$MERGED"
+          for workflow in ci codeql; do
+            gh api "$api/actions/workflows/$workflow.yml/runs?head_sha=$head&event=pull_request&per_page=5" |
+              jq -e '.workflow_runs | sort_by(.id) | last | .status == "completed" and .conclusion == "success"' >/dev/null
+          done
+          current=$(gh api "$api/actions/workflows/ci.yml/runs?head_sha=$MERGED&event=push&per_page=3")
+          if jq -e '.total_count > 0' <<<"$current" >/dev/null; then
+            jq -e '[.workflow_runs[].conclusion] | all(. == null or . == "success")' <<<"$current" >/dev/null
+            echo 'The established main CI and release path is already running or complete.'
+            exit 0
+          fi
+          gh api "$api/actions/workflows/deploy.yml/runs?head_sha=$MERGED&per_page=5" | jq -e '.total_count == 0' >/dev/null
+          test "$(gh api "$api/git/ref/heads/main" --jq '.object.sha')" = "$MERGED"
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main
