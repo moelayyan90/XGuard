@@ -1,26 +1,19 @@
-# XGuard Action Cloud
+# XGuard Paid Intelligence
 
-Bounded digital tasks with one human checkout, private result recovery and signed
-receipts, inside the existing XGuard Worker and domains.
+XGuard charges USD 0.001 per successful operation. Developers and AI agents can
+use HTTP, MCP or A2A and pay in USDC on Base. The consumer checkout offers a
+USD 1 pack for 1,000 units when the merchant connection is ready. A batch uses
+one unit per fact. A failed operation consumes no prepaid units.
 
-- [Marketplace](https://xguardgate.com/marketplace)
-- [CSV cleanup checkout](https://xguardgate.com/checkout?service=csv-clean): $2 USD,
-  up to 64 KiB / 2000 rows / 40 columns; clean CSV, duplicate rows and a report.
-- [Live task catalog and card readiness](https://xguardgate.com/v1/checkout/catalog)
-- [Developer API](https://xguardgate.com/action/docs) / [OpenAPI](https://xguardgate.com/openapi.json)
-- [Operations, market evidence and payment activation](docs/operations/action-cloud-20261116.md)
+- [Website and pricing](https://xguardgate.com/)
+- [Prepaid checkout and order recovery](https://xguardgate.com/checkout)
+- [Live card availability](https://xguardgate.com/v1/prepaid/config)
+- [Current services and payment instructions](https://api.xguardgate.com/api/intelligence/v1/catalog)
+- [Connect an agent](https://api.xguardgate.com/api/intelligence/v1/install)
+- [Production verification and existing purchases](docs/operations/paid-intelligence-transition.md)
 
-**Activation state:** this is a supporting reader release. New live card purchases
-are blocked until the PayPal account is connected and a separate writer-5 release
-is verified. Guest card checkout depends on PayPal eligibility. No independent
-customer sale or positive realized profit has been established by the test suite.
-
-All eligible current paid task definitions inherit the same checkout. Human card
-prices have a $2 minimum; legacy x402 prices and recovery remain compatible.
-Compute/GPU purchasing still requires its approved, funded upstream and does not
-become available merely by connecting PayPal.
-
-
+The following sections document earlier services and integrations. Current
+availability and prices are published in the live catalog above.
 
 ## XGuard Compute — x402 USDC inference and GPU gateway
 

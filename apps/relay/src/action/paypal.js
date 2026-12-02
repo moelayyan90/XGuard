@@ -57,7 +57,8 @@ export async function paypalApi(env, method, path, body, requestId) {
 export function paypalOrderBody(q, env) {
   const config = paypalConfig(env);
   const origin = config.sandbox && env.XGUARD_CHECKOUT_SANDBOX_PREVIEW === 'on' ? PAYPAL_CHECKOUT_PREVIEW_ORIGIN : 'https://xguardgate.com';
-  return { intent: 'CAPTURE', purchase_units: [{ reference_id: q.id, custom_id: q.id, invoice_id: q.id, description: q.name, payee: { email_address: config.receiver, merchant_id: config.merchant_id }, amount: { currency_code: 'USD', value: (q.amount_cents / 100).toFixed(2) } }], payment_source: { paypal: { experience_context: { brand_name: 'XGuard', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW', landing_page: 'BILLING', return_url: origin + '/dashboard?paypal=return', cancel_url: origin + '/dashboard?paypal=cancel' } } } };
+  const returnPath = q.service === 'intelligence-credits-1000' ? '/checkout' : '/dashboard';
+  return { intent: 'CAPTURE', purchase_units: [{ reference_id: q.id, custom_id: q.id, invoice_id: q.id, description: q.name, payee: { email_address: config.receiver, merchant_id: config.merchant_id }, amount: { currency_code: 'USD', value: (q.amount_cents / 100).toFixed(2) } }], payment_source: { paypal: { experience_context: { brand_name: 'XGuard', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW', landing_page: 'BILLING', return_url: origin + returnPath + '?paypal=return', cancel_url: origin + returnPath + '?paypal=cancel' } } } };
 }
 export function validatePaypalOrder(order, q, env, requireCapture = false) {
   const config = paypalConfig(env), units = order?.purchase_units;

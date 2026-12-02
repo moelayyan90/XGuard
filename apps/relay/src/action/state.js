@@ -2,6 +2,8 @@ import { digest, fail, sign } from '../compute/common.js';
 import { executeAction } from './catalog.js';
 import { paypalApi, paypalOrderBody, validatePaypalOrder, paypalConfig } from './paypal.js';
 import { storageQuotaCode } from '../live/util.ts';
+import { prepaidPack } from '../intelligence/prepaid-pack.js';
+import { prepaidState, prunePrepaid } from '../intelligence/prepaid-ledger.js';
 
 const stamp = () => new Date().toISOString();
 const terminal = new Set(['SUCCEEDED', 'REFUND_REQUIRED', 'REVERSED', 'REFUNDED', 'REVIEW_REQUIRED', 'EXPIRED']);
@@ -14,7 +16,8 @@ export async function actionCall(env, id, action, body = {}) {
   return value;
 }
 function view(q) {
-  return { id: q.id, service: q.service, name: q.name, status: q.status, amount_cents: q.amount_cents, currency: 'USD', environment: q.environment, paypal_order_id: q.paypal_order_id ?? null, created_at: q.created_at, updated_at: q.updated_at, receipt: q.receipt ?? null, liability: q.liability ?? null, error: q.error ?? null, result_expires_at: q.result_expires_at ?? null };
+  const approval = q.status === 'AWAITING_PAYMENT' && q.approval_url ? { approval_url: q.approval_url } : {};
+  return { id: q.id, service: q.service, name: q.name, status: q.status, amount_cents: q.amount_cents, currency: 'USD', environment: q.environment, paypal_order_id: q.paypal_order_id ?? null, ...approval, created_at: q.created_at, updated_at: q.updated_at, receipt: q.receipt ?? null, liability: q.liability ?? null, error: q.error ?? null, result_expires_at: q.result_expires_at ?? null };
 }
 async function storeResult(tx, value) {
   const text = JSON.stringify(value), bytes = new TextEncoder().encode(text);
@@ -32,6 +35,7 @@ async function readResult(storage, q) {
 }
 export async function actionState(state, env, action, body) {
   try {
+    if (['prepaid-balance', 'prepaid-check', 'prepaid-deliver'].includes(action)) return json(await prepaidState(state.storage, action, body));
     if (action === 'admit') return json(await state.storage.transaction(async tx => {
       const day = stamp().slice(0, 10), old = await tx.get('action:admission'), rate = old?.day === day ? old : { day, orders: 0, actors: {} };
       const limit = Math.min(1000, Math.max(1, Number(env.XGUARD_ACTION_DAILY_ORDERS) || 100));
@@ -109,7 +113,7 @@ export async function actionState(state, env, action, body) {
         } : { capture: patch.capture };
       } else if (!body.expected.includes(row.status)) return { order: view(row) };
       if (row.capture && ['provider_approval_reversed', 'provider_capture_denied'].includes(patch.error)) return { order: view(row) };
-      const permitted = ['status', 'paypal_order_id', 'capture', 'error', 'liability', 'attempts'];
+      const permitted = ['status', 'paypal_order_id', 'approval_url', 'capture', 'error', 'liability', 'attempts'];
       for (const key of permitted) if (patch[key] !== undefined) row[key] = patch[key];
       row.updated_at = stamp(); row.events.push({ state: row.status, at: row.updated_at });
       row.events = row.events.slice(-32);
@@ -128,8 +132,17 @@ export async function createPaypalOrder(env, id, token_hash) {
   try {
     const order = await paypalApi(env, 'POST', '/v2/checkout/orders', paypalOrderBody(q, env), q.id + '-create');
     validatePaypalOrder(order, q, env);
+    let approval_url;
+    if (q.service === prepaidPack.id) {
+      const link = order.links?.find(link => ['payer-action', 'approve'].includes(link.rel) && link.method === 'GET');
+      if (!link) throw fail('paypal_approval_unavailable', 503);
+      const url = new URL(link.href);
+      if (url.origin !== 'https://www.paypal.com' || url.username || url.password || url.pathname !== '/checkoutnow' ||
+          url.searchParams.get('token') !== order.id) throw fail('paypal_approval_unavailable', 503);
+      approval_url = url.href;
+    }
     await actionCall(env, 'references', 'map', { reference: order.id, id: q.id });
-    return actionCall(env, id, 'update', { expected: ['CREATING'], patch: { status: 'AWAITING_PAYMENT', paypal_order_id: order.id } });
+    return actionCall(env, id, 'update', { expected: ['CREATING'], patch: { status: 'AWAITING_PAYMENT', paypal_order_id: order.id, approval_url } });
   } catch (error) {
     const code = /^[a-z_]{1,80}$/.test(error.code || '') ? error.code : 'paypal_order_creation_unconfirmed';
     console.warn(JSON.stringify({ event: 'checkout_order_creation_unconfirmed', code }));
@@ -192,6 +205,7 @@ export async function actionAlarm(state, env, fetchSource) {
         delete row.input; delete row.result_meta; delete row.workflow; row.content_purged_at = stamp(); await tx.put('action:v1', row);
       });
     } else await state.storage.setAlarm(expires);
+    if (q.service === prepaidPack.id && Date.now() >= expires) await prunePrepaid(state.storage);
     return true;
   }
   try {

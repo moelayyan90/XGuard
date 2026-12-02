@@ -1,5 +1,5 @@
 {
-  "payment_state_version": 7,
+  "payment_state_version": 8,
   "payment_state_write_version": 7,
-  "description": "Writer 7 stores privately prepared intelligence results before settlement. Roll back only to a reader that supports payment state 7 or later."
+  "description": "Reader 8 supports funded prepaid packs, per-operation receipts, refund holds and recovery. Writer 7 continues existing x402 sales during the reader rollout."
 }
