@@ -50,6 +50,18 @@ export async function checkProduction({candidate,tag,full=false,fetchImpl=fetch,
     const catalog=await (await check(origin+root+'/catalog',200)).json();
     assert.equal(catalog.new_payments_enabled,true);
     assert.equal(catalog.price.unit_price,'0.001');
+    assert.equal(catalog.prepaid.successful_units,1000);
+    const funded=await (await check(origin+'/v1/prepaid/config',200)).json();
+    assert.equal(funded.amount_cents,100);
+    assert.equal(funded.units,1000);
+    assert.equal(typeof funded.ready,'boolean');
+    if (!funded.ready) assert.equal(typeof funded.reason,'string');
+    const retired=await check(origin+'/open-verifier',308);
+    assert.equal(retired.headers.get('location'),'https://xguardgate.com/');
+    if (origin==='https://xguardgate.com') {
+      assert.match(await (await check(origin+'/checkout',200)).text(),/USD 1 buys 1,000/);
+      assert.match(await (await check(origin+'/',200)).text(),/Prepaid checkout/);
+    }
     assert.deepEqual(catalog.services.map(s=>s.id),SERVICES.map(s=>s.route));
     assert.deepEqual(await (await check(origin+'/server.json',200)).json(),manifest);
     for(const service of full ? SERVICES : SERVICES.filter(s=>s.route==='facts')) {

@@ -1,6 +1,8 @@
 import { registryManifest, mcpServerCard } from '../live/integrations.ts';
 import { releaseHealth } from './release-health.js';
 import { existingObligation } from './obligations.js';
+import { prepaidCheckout, prepaidPurchase } from './prepaid.js';
+import { checkoutPage, checkoutScript } from './prepaid-site.js';
 import { sourceSpec } from '../live/adapters.ts';
 import { canonicalFact } from '../live/paid-data.ts';
 import { BASE, routeFor, fits, amountFor, price } from './catalog.js';
@@ -16,14 +18,14 @@ const isRead = r => ['GET','HEAD'].includes(r.method);
 const json = (v,s=200) => Response.json(v,{status:s});
 const error = (e,s,more={}) => json({error:e,...more},s);
 const prefix = ROOT + '/';
-const discoveryPaths = new Set(['/api/paid/v1','/api/paid/v1/catalog','/v1/checkout/catalog','/.well-known/xguard-live.json','/identity','/.well-known/xguard-action-cloud.json']);
+const discoveryPaths = new Set(['/api/paid/v1','/api/paid/v1/catalog','/v1/checkout/catalog','/v1/commerce/catalog','/.well-known/xguard-live.json','/identity','/.well-known/xguard-action-cloud.json']);
 const isHost = h => ['xguardgate.com','www.xguardgate.com','api.xguardgate.com'].includes(h);
 const id = () => 'xgr_' + crypto.randomUUID().replaceAll('-','');
 function final(request,res,env) {
   const h = new Headers(res.headers);
   h.set('cache-control','private, no-store'); h.set('cdn-cache-control','no-store'); h.set('cloudflare-cdn-cache-control','no-store');
   h.set('access-control-allow-origin','*'); h.set('access-control-allow-methods','GET, HEAD, POST, OPTIONS');
-  h.set('access-control-allow-headers','Content-Type, Accept, Idempotency-Key, Payment-Signature, Authorization, X-XGuard-Credit, X-XGuard-Checkout-Token, X-XGuard-Quote, MCP-Protocol-Version, A2A-Version');
+  h.set('access-control-allow-headers','Content-Type, Accept, Idempotency-Key, Payment-Signature, Authorization, X-XGuard-Credit, X-XGuard-Checkout-Token, X-XGuard-Prepaid-Order, X-XGuard-Quote, MCP-Protocol-Version, A2A-Version');
   h.set('access-control-expose-headers','Payment-Required, Payment-Response, X-XGuard-Quote, X-XGuard-Payment-Identifier, Idempotency-Key, X-XGuard-Worker-Version-Tag, X-XGuard-Intelligence-Writer');
   h.set('x-content-type-options','nosniff'); h.set('referrer-policy','no-referrer');
   if (env.CF_VERSION_METADATA?.tag) h.set('x-xguard-worker-version-tag',env.CF_VERSION_METADATA.tag);
@@ -40,12 +42,15 @@ async function purchase(req,env,def,query,transport,providedKey) {
   const { max_amount_atomic: cap, ...body } = query && typeof query === 'object' && !Array.isArray(query) ? query : {};
   if (!fits(def.schema,body)) return error('invalid_operation_input',400,{input_schema:def.schema});
   const sig = req.headers.has('payment-signature');
+  const prepaid = req.headers.has('x-xguard-prepaid-order') || req.headers.has('x-xguard-checkout-token');
+  if (prepaid && (sig || req.headers.has('x-xguard-credit'))) return error('choose_one_payment_method',400);
   const supplied = req.headers.get('idempotency-key') ?? providedKey;
-  if ((supplied !== undefined && !/^[A-Za-z0-9_-]{8,128}$/.test(supplied)) || (sig && !supplied)) return error('idempotency_key_required',400);
+  if ((supplied !== undefined && !/^[A-Za-z0-9_-]{8,128}$/.test(supplied)) || ((sig || prepaid) && !supplied)) return error('idempotency_key_required',400);
   const key = supplied || crypto.randomUUID();
   const input = {capability:def.id,query:body,idempotency_key:key};
   if (cap !== undefined && (typeof cap !== 'string' || !/^\d{1,12}$/.test(cap) || BigInt(cap) < BigInt(amountFor(input)))) return error('buyer_budget_too_small',400);
-  if (req.method === 'HEAD' && sig) return error('use_get_or_post_to_receive_result',405);
+  if (req.method === 'HEAD' && (sig || prepaid)) return error('use_get_or_post_to_receive_result',405);
+  if (prepaid) return prepaidPurchase(req,env,input);
   if (sig && deployment.payment_state_write_version < 7) return error('new_payments_pending_reader_rollout',503,{new_charge:false});
   if (req.headers.has('x-xguard-credit')) return error('use_original_receipt_recovery',400);
   const headers = new Headers(req.headers); headers.set('idempotency-key',key);
@@ -102,6 +107,16 @@ async function dispatch(req,env,ctx,legacy) {
     return Response.redirect(url.href,308);
   }
   if (req.method === 'OPTIONS') return new Response(null,{status:204});
+  if (isRead(req) && (path === '/open-verifier' || path.startsWith('/open-verifier/'))) return Response.redirect('https://xguardgate.com/',308);
+  if (isRead(req) && path === '/checkout') {
+    if (url.hostname !== 'xguardgate.com') return Response.redirect('https://xguardgate.com/checkout' + url.search,308);
+    return checkoutPage();
+  }
+  if (isRead(req) && path === '/assets/intelligence-checkout.js') return checkoutScript();
+  if (path.startsWith('/v1/prepaid/')) {
+    try { return await prepaidCheckout(req,env); }
+    catch (e) { return error(e.code || 'prepaid_checkout_unavailable',e.status || 503); }
+  }
   const at = path.startsWith(prefix) ? path.slice(ROOT.length) : path;
   if (legacy && path === '/internal/release-health' && isRead(req)) return releaseHealth(req,env,ctx,legacy);
   if (at === '/admin/revenue') return ownerRevenue(req,env,read);
@@ -116,7 +131,7 @@ async function dispatch(req,env,ctx,legacy) {
     if (at === '/.well-known/x402' || at === '/supported') return json({x402Version:2,service_role:'resource_server',pricing:price(),services:BASE+'/catalog'});
     if (at === '/proof-key' || path === '/api/paid/v1/proof-key' || path === '/.well-known/xguard-proof-key.json') return json(await livePaidProofKey(env));
     if (path === '/llms.txt' || path === '/robots.txt') return new Response(path === '/robots.txt' ? 'User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: https://xguardgate.com/sitemap.xml\n' : TITLE+'\n'+BASE+'/catalog\n'+MCP+'\n'+A2A+'\n', {headers:{'content-type':'text/plain; charset=utf-8'}});
-    if (path === '/sitemap.xml') return new Response('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['https://xguardgate.com/',BASE+'/catalog',BASE+'/openapi.json'].map(s=>'<url><loc>'+s+'</loc></url>').join('')+'</urlset>',{headers:{'content-type':'application/xml'}});
+    if (path === '/sitemap.xml') return new Response('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['https://xguardgate.com/','https://xguardgate.com/checkout',BASE+'/catalog',BASE+'/openapi.json'].map(s=>'<url><loc>'+s+'</loc></url>').join('')+'</urlset>',{headers:{'content-type':'application/xml'}});
     const ownership=glamaOwnershipFetch(req,env); if (ownership) return ownership;
     const paidResult=path.match(/^\/(?:api\/(?:intelligence|paid)\/v1|v1(?:\/marketplace)?)\/results\/(pay_[a-zA-Z0-9_-]{1,120})$/);
     if (paidResult) return recoverOutcome(env,paidResult[1],req.headers.get('x-xguard-quote') || '',id());
