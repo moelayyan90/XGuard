@@ -8,7 +8,7 @@ export function checkoutPage() {
 <h1>Prepaid checkout</h1><p>USD 1 buys 1,000 successful operations. Each unit costs USD 0.001. A fact batch uses one unit per fact.</p>
 <section><h2>Choose a task</h2><form id="task"><label for="service">Service</label><select id="service"></select><p id="description"></p><div id="fields"></div><p id="cost"></p><button id="run" disabled>Check payment availability</button></form>
 <p class="status" id="status" role="status" aria-live="polite">Checking checkout availability…</p><p><a href="/api/intelligence/v1/install">Pay per use with USDC on Base</a></p></section>
-<section><h2>Your balance and receipts</h2><div id="packs"></div><p id="balance">No saved pack in this browser.</p><div class="tools"><button type="button" id="refresh" hidden>Recover order</button><button type="button" id="download" hidden>Save recovery file</button></div>
+<section><h2>Your balance and receipts</h2><div id="packs"></div><p id="balance">No saved pack in this browser.</p><div class="tools"><button type="button" id="refresh" hidden>Recover order</button><button type="button" id="change" hidden>Choose a different task</button><button type="button" id="download" hidden>Save recovery file</button></div>
 <details><summary>Restore from a recovery file</summary><label for="recovery">Private XGuard recovery file</label><input id="recovery" type="file" accept="application/json,.json"><p>Keep this file private. It allows its holder to spend the balance.</p></details><pre id="result" aria-live="polite"></pre></section>
 <noscript>Enable JavaScript to purchase or use a pack. The service catalog includes the HTTP payment instructions.</noscript>
 </main><script src="/assets/intelligence-checkout.js" defer></script></body></html>`;
@@ -57,6 +57,7 @@ const browserSource = String.raw`function browser(services, fitsInput) {
   function show() {
     const p=active(), pending=p?.pending;
     byId('refresh').hidden=!p; byId('download').hidden=!p;
+    byId('change').hidden=!(balance?.funded && p?.pending); byId('change').disabled=busy;
     byId('balance').textContent=balance ? 'Order '+balance.status+' · '+balance.remaining_units+' units available.' : p?'Saved order. Recover it to check its balance.':'No saved pack in this browser.';
     let required;
     try { required=readTask().units; } catch { required=Infinity; }
@@ -74,7 +75,7 @@ const browserSource = String.raw`function browser(services, fitsInput) {
   }
   async function api(path, init={}) {
     const res=await fetch(path,{...init,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
-    const value=await res.json(); if(!res.ok) throw Error(value.error || 'Request failed. Recover the same order to retry.'); return value;
+    const value=await res.json(); if(!res.ok) throw Object.assign(Error(value.error || 'Request failed. Recover the same order to retry.'),{status:res.status}); return value;
   }
   const headers = p => ({'content-type':'application/json','x-xguard-checkout-token':p.token});
   const path = p => '/v1/prepaid/orders/'+p.id;
@@ -103,8 +104,7 @@ const browserSource = String.raw`function browser(services, fitsInput) {
       location.assign(destination.href);return;
     }
     if (p.last && !p.pending && resume) {
-      const task=p.last;
-      const result=await api('/api/intelligence/v1/'+task.route,{method:'POST',headers:{...headers(p),'x-xguard-prepaid-order':p.id,'idempotency-key':task.key},body:JSON.stringify(task.input)});
+      const result=await api(path(p)+'/operations/'+p.last.key,{headers:headers(p)});
       byId('result').textContent=JSON.stringify(result,null,2);
     }
     say(balance.funded?'Your balance is ready.':'Order status: '+balance.status+'. Recover the same order for updates.');
@@ -125,6 +125,14 @@ const browserSource = String.raw`function browser(services, fitsInput) {
     if(balance?.funded)return execute(p);await recover(false,true);
   });};
   byId('refresh').onclick=()=>guard(()=>recover(true,true));
+  byId('change').onclick=()=>guard(async()=>{
+    const p=active();if(!p?.pending||!balance?.funded)return;
+    try {
+      const last=await api(path(p)+'/operations/'+p.pending.key,{headers:headers(p)});
+      byId('result').textContent=JSON.stringify(last,null,2);p.last=p.pending;
+    } catch(e) { if(e.message!=='prepaid_operation_not_delivered')throw e; }
+    delete p.pending;persist();say('Choose your next task. Your balance is available.');
+  });
   byId('download').onclick=()=>{const p=active();if(!p)return;const link=document.createElement('a');
     const url=URL.createObjectURL(new Blob([JSON.stringify({format:'xguard-pack-v1',id:p.id,key:p.key,token:p.token,pending:p.pending,last:p.last})],{type:'application/json'}));
     link.href=url;link.download='xguard-private-recovery.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};

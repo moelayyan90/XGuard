@@ -1,5 +1,5 @@
 {
   "payment_state_version": 8,
-  "payment_state_write_version": 7,
-  "description": "Reader 8 supports funded prepaid packs, per-operation receipts, refund holds and recovery. Writer 7 continues existing x402 sales during the reader rollout."
+  "payment_state_write_version": 8,
+  "description": "Reader and writer 8 support prepaid packs and signed per-operation receipts alongside x402. Recover with version 8 or later after accepting a pack."
 }

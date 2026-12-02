@@ -17,17 +17,20 @@ export async function prepaidState(storage, action, body) {
     const remaining = captured ? prepaidPack.units - spent : 0;
     if (action === 'prepaid-balance') return { order_id: q.id, status: q.status, funded: captured, remaining_units: remaining };
     if (!captured) throw fail('prepaid_order_not_spendable', 402);
-    if (!/^[A-Za-z0-9_-]{8,128}$/.test(body.key) || !/^[a-f0-9]{64}$/.test(body.fingerprint) ||
-        !Number.isInteger(body.units) || body.units < 1 || body.units > 100) throw fail('invalid_prepaid_operation', 400);
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(body.key)) throw fail('invalid_prepaid_operation', 400);
+    const recovery = action === 'prepaid-recover';
+    if (!recovery && (!/^[a-f0-9]{64}$/.test(body.fingerprint) || !Number.isInteger(body.units) ||
+        body.units < 1 || body.units > 100)) throw fail('invalid_prepaid_operation', 400);
     const key = 'prepaid:operation:' + body.key;
     const existing = await tx.get(key);
     if (existing) {
-      if (existing.fingerprint !== body.fingerprint) throw fail('idempotency_conflict', 409);
+      if (!recovery && existing.fingerprint !== body.fingerprint) throw fail('idempotency_conflict', 409);
       if (Date.now() >= existing.expires) throw fail('prepaid_result_expired', 410);
       const data = await tx.get('prepaid:data:' + body.key);
       if (data === undefined) throw fail('prepaid_result_unavailable', 503);
       return { result: data, receipt: existing.receipt, remaining_units: remaining, replayed: true };
     }
+    if (recovery) throw fail('prepaid_operation_not_delivered', 404);
     if (body.units > remaining) throw fail('insufficient_prepaid_units', 402);
     if (action === 'prepaid-check') return { remaining_units: remaining };
     if (action !== 'prepaid-deliver' || body.result === undefined || !body.receipt?.proof) throw fail('invalid_prepaid_delivery', 400);

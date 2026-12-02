@@ -18,7 +18,8 @@ export async function prepaidCheckout(req, env) {
     const merchant = await prepaidMerchant(env);
     const ledger = merchant.ready ? await checkoutReadiness(env) : null;
     return Response.json({ amount_cents: prepaidPack.card_amount_cents, currency: 'USD',
-      units: prepaidPack.units, merchant_authenticated: merchant.authenticated, ready: Boolean(prepaidWriter && merchant.ready && ledger?.ready),
+      units: prepaidPack.units, merchant_authenticated: merchant.authenticated, webhook_verified: merchant.webhook_verified === true,
+      ready: Boolean(prepaidWriter && merchant.ready && ledger?.ready),
       reason: merchant.reason ?? ledger?.blockers[0] ?? (prepaidWriter ? null : 'prepaid_reader_rollout') });
   }
   // The public pack endpoint always supplies its own product, amount and input.
@@ -29,11 +30,12 @@ export async function prepaidCheckout(req, env) {
     return actionFetch(new Request(url, { method: 'POST', headers: req.headers,
       body: JSON.stringify({ service: prepaidPack.id, input: {} }) }), env);
   }
-  const match = /^\/orders\/(xgo_[a-f0-9]{40})(?:\/(balance|capture))?$/.exec(suffix);
+  const match = /^\/orders\/(xgo_[a-f0-9]{40})(?:\/(balance|capture|operations\/([A-Za-z0-9_-]{8,128})))?$/.exec(suffix);
   if (!match || (match[2] === 'capture' ? req.method !== 'POST' : !read)) return problem('prepaid_route_not_found', 404);
   const token = req.headers.get('x-xguard-checkout-token') || '';
   if (!tokenPattern.test(token)) return problem('checkout_recovery_token_required', 401);
   const scope = { token_hash: await digest(token) };
+  if (match[3]) return Response.json(await actionCall(env, match[1], 'prepaid-recover', { ...scope, key: match[3] }));
   const balance = await actionCall(env, match[1], 'prepaid-balance', scope);
   if (match[2] === 'balance') return Response.json(balance);
   url.pathname = '/v1/checkout' + suffix;

@@ -6,7 +6,7 @@ import { ACTION_BROWSER } from '../src/action/site.js';
 import { cleanCsv, normalizeCsv, parseCsv } from '../src/action/csv.js';
 import { actionCatalog, normalizeAction } from '../src/action/catalog.js';
 import { LIVE_PAID } from '../src/live/paid-data.ts';
-import { paypalApi, paypalConfig, paypalOrderBody, validatePaypalOrder, verifyPaypalWebhook } from '../src/action/paypal.js';
+import { PAYPAL_RECEIVER, paypalApi, paypalConfig, paypalCredentialCheck, paypalOrderBody, validatePaypalOrder, verifyPaypalWebhook } from '../src/action/paypal.js';
 import { actionFetch } from '../src/action/gateway.js';
 import { checkoutPreviewFetch } from '../src/action/checkout-preview.js';
 import { PAYPAL_CHECKOUT_PREVIEW_ORIGIN } from '../src/action/paypal.js';
@@ -26,6 +26,29 @@ test('operator-only credential check never activates checkout, exposes a token o
     globalThis.fetch=async()=>Response.json({error:'invalid_client',error_description:'private-fixture-description'},{status:401});
     const rejected=await actionFetch(request(key),env);assert.equal(rejected.status,503);assert.doesNotMatch(await rejected.text(),/private-fixture/);
   } finally {globalThis.fetch=original;}
+});
+
+test('live prepaid readiness requires the registered webhook and financial notifications', async t => {
+  const env = { PAYPAL_ENVIRONMENT: 'live', PAYPAL_ENABLED: 'on', PAYPAL_VERIFIED_EMAIL: PAYPAL_RECEIVER,
+    PAYPAL_CLIENT_ID: 'fixture', PAYPAL_CLIENT_SECRET: 'fixture', PAYPAL_MERCHANT_ID: 'TESTMERCHANT1', PAYPAL_WEBHOOK_ID: 'fixture' };
+  const required = ['PAYMENT.CAPTURE.COMPLETED', 'PAYMENT.CAPTURE.REFUNDED', 'PAYMENT.CAPTURE.REVERSED', 'CUSTOMER.DISPUTE.CREATED'];
+  const hook = { id: 'fixture', url: 'https://xguardgate.com/v1/checkout/webhooks/paypal', event_types: required.map(name => ({ name })) };
+  let endpoint = hook;
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url === 'https://api-m.paypal.com/v1/oauth2/token') return Response.json({ access_token: 'fixture' });
+    assert.equal(url, 'https://api-m.paypal.com/v1/notifications/webhooks/fixture');
+    assert.equal(init.method ?? 'GET', 'GET');
+    return Response.json(endpoint);
+  });
+  const check = () => paypalCredentialCheck(env, { verifyPrepaidWebhook: true });
+  assert.equal((await check()).webhook_verified, true);
+  for (const change of [{ id: 'different' }, { url: 'https://other.example/webhooks' }, { event_types: [{ name: required[0] }] }]) {
+    endpoint = { ...hook, ...change };
+    const status = await check();
+    assert.equal(status.credentials_valid, true);
+    assert.equal(status.webhook_verified, false);
+    assert.equal(status.transactions_submitted, 0);
+  }
 });
 
 test('isolated checkout preview cannot enable live payments or expose production routes', async () => {

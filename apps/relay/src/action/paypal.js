@@ -32,13 +32,28 @@ async function paypalAccessToken(env, config) {
   if (typeof token.access_token !== 'string') throw fail('paypal_oauth_token_missing', 503);
   return token.access_token;
 }
-export async function paypalCredentialCheck(env) {
+async function prepaidWebhookReady(env, config, token) {
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(env.PAYPAL_WEBHOOK_ID || '')) return false;
+  const response = await fetch(config.origin + '/v1/notifications/webhooks/' + env.PAYPAL_WEBHOOK_ID, {
+    headers: { authorization: 'Bearer ' + token, accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) return false;
+  const hook = await boundedJson(response, 196608);
+  const destinations = ['https://xguardgate.com/v1/checkout/webhooks/paypal', 'https://api.xguardgate.com/v1/checkout/webhooks/paypal'];
+  if (hook.id !== env.PAYPAL_WEBHOOK_ID || !destinations.includes(hook.url) || !Array.isArray(hook.event_types)) return false;
+  const events = new Set(hook.event_types.map(event => event.name));
+  return events.has('*') || ['PAYMENT.CAPTURE.COMPLETED', 'PAYMENT.CAPTURE.REFUNDED', 'PAYMENT.CAPTURE.REVERSED',
+    'CUSTOMER.DISPUTE.CREATED'].every(event => events.has(event));
+}
+
+export async function paypalCredentialCheck(env, { verifyPrepaidWebhook = false } = {}) {
   const config = paypalConfig(env), blockers = config.blockers.filter(code => !['merchant_activation_pending', 'card_writer_activation_pending'].includes(code));
   if (blockers.length) throw fail('paypal_credentials_not_configured', 503, { blockers });
-  // Operator-only authentication check: no order, approval, capture or payout.
+  // The optional webhook lookup authenticates the funded-pack notification route.
   // The short-lived access token is discarded and never returned or logged.
-  await paypalAccessToken(env, config);
-  return { environment: config.sandbox ? 'sandbox' : 'live', credentials_valid: true, checkout_enabled: config.ready, checkout_blockers: config.blockers, merchant_eligibility_verified_by_this_check: false, transactions_submitted: 0 };
+  const token = await paypalAccessToken(env, config);
+  const webhook = verifyPrepaidWebhook ? { webhook_verified: await prepaidWebhookReady(env, config, token).catch(() => false) } : {};
+  return { environment: config.sandbox ? 'sandbox' : 'live', credentials_valid: true, ...webhook, checkout_enabled: config.ready, checkout_blockers: config.blockers, merchant_eligibility_verified_by_this_check: false, transactions_submitted: 0 };
 }
 export async function paypalApi(env, method, path, body, requestId) {
   const config = paypalConfig(env);

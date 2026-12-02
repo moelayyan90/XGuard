@@ -48,6 +48,9 @@ const mf=new Miniflare(convertV4MiniflareOptions({host:'127.0.0.1',port:0,worker
     const u=new URL(req.url);
     assert.equal(u.origin,'https://api-m.paypal.com');
     if(u.pathname==='/v1/oauth2/token')return MockResponse.json({access_token:'fixture'});
+    if(u.pathname==='/v1/notifications/webhooks/fixture' && req.method==='GET')return MockResponse.json({
+      id:'fixture',url:'https://xguardgate.com/v1/checkout/webhooks/paypal',event_types:[{name:'*'}],
+    });
     if(u.pathname==='/v1/notifications/verify-webhook-signature'){
       verifications++;return MockResponse.json({verification_status:(await req.json()).transmission_sig==='fixture-signature'?'SUCCESS':'FAILURE'});
     }
@@ -70,7 +73,7 @@ async function value(response, status=200) {
   const r=await response;const body=await r.json();assert.equal(r.status,status,JSON.stringify(body).slice(0,300));return body;
 }
 try {
-  const cfg=await value(http('/v1/prepaid/config'));assert.deepEqual([cfg.amount_cents,cfg.units,cfg.ready],[100,1000,true]);assert.equal(creates,0);
+  const cfg=await value(http('/v1/prepaid/config'));assert.deepEqual([cfg.amount_cents,cfg.units,cfg.ready,cfg.merchant_authenticated,cfg.webhook_verified],[100,1000,true,true,true]);assert.equal(creates,0);
   const html=await (await http('/checkout')).text(),js=await (await http('/assets/intelligence-checkout.js')).text();
   const {document}=parseHTML(html);Object.defineProperty(document.getElementById('service'),'value',{get:()=> 'facts'});
   runInNewContext(js,{document,localStorage:{getItem:()=>null},fetch:async()=>Response.json(cfg),URL,location:new URL(site+'/checkout')});
@@ -92,6 +95,9 @@ try {
   const duplicate=await Promise.all(Array.from({length:5},()=>value(job('repeat-same-key'))));
   assert.equal(duplicate.filter(x=>!x.replayed).length,1);for(const x of duplicate)assert.deepEqual(x.receipt,duplicate[0].receipt);
   assert.equal(duplicate[0].receipt.payload.units,1);assert.equal((await balance()).remaining_units,999);
+  assert.deepEqual((await value(http(base+'/operations/repeat-same-key',undefined,h))).receipt,duplicate[0].receipt);
+  await value(http(base+'/operations/never-delivered',undefined,h),404);
+  await value(http(base+'/operations/repeat-same-key',undefined,{'x-xguard-checkout-token':'b'.repeat(64)}),404);
   await value(op('tools',{task:'diagnosis'},'repeat-same-key'),409);
   await value(op('facts',{fact:'npm/absent/latest-version'},'missing-source'),503);
   await value(op('tools',{task:'fact'},'rail-conflict',{'payment-signature':'invalid'}),400);
