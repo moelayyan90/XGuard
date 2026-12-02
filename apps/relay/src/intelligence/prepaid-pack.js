@@ -11,12 +11,14 @@ export const prepaidWriter = deployment.payment_state_write_version >= 8;
 const probes = new WeakMap();
 export async function prepaidMerchant(env) {
   const cfg = paypalConfig(env);
-  if (cfg.sandbox || !cfg.ready) return { ready: false, reason: cfg.sandbox ? 'sandbox' : cfg.blockers[0] };
+  const missing = cfg.blockers.find(code => code !== 'merchant_activation_pending');
+  if (cfg.sandbox || missing) return { ready: false, authenticated: false, reason: cfg.sandbox ? 'sandbox' : missing };
   const previous = probes.get(env);
   if (previous && previous.until > Date.now()) return previous.result;
   const result = paypalCredentialCheck(env).then(
-    ({ credentials_valid, checkout_enabled }) => ({ ready: credentials_valid && checkout_enabled }),
-    error => ({ ready: false, reason: error.code || 'provider_unavailable' }),
+    ({ credentials_valid, checkout_enabled }) => ({ ready: credentials_valid && checkout_enabled,
+      authenticated: credentials_valid, reason: checkout_enabled ? null : 'merchant_activation_pending' }),
+    error => ({ ready: false, authenticated: false, reason: error.code || 'provider_unavailable' }),
   );
   probes.set(env, { until: Date.now() + 60000, result });
   return result;
