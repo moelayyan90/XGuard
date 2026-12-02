@@ -1,0 +1,48 @@
+name: Complete the authorized prepaid rollout
+on:
+  push:
+    branches: [ops/retire-local-verifier-20261202]
+    paths: [.github/workflows/complete-commercial-prepaid-rollout.yml, scripts/follow-commercial-release.mjs, scripts/verify-and-enable-prepaid-merchant.mjs]
+permissions: {}
+jobs:
+  follow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 46
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    outputs:
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: release
+        name: Reconcile the two tested releases with production
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/follow-commercial-release.mjs
+  merchant:
+    needs: follow
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    concurrency:
+      group: xguard-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --prefix apps/relay --no-audit --no-fund
+      - name: Activate only the verified live merchant and check both hosts
+        env:
+          EXPECTED_PREPAID_SHA: ${{ needs.follow.outputs.sha }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/verify-and-enable-prepaid-merchant.mjs
