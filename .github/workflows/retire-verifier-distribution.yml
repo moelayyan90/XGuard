@@ -1,0 +1,63 @@
+name: Retire the withdrawn local verifier distribution
+on:
+  push:
+    branches: [ops/retire-local-verifier-20261202]
+    paths: [.github/workflows/retire-verifier-distribution.yml]
+  workflow_dispatch:
+
+permissions: {}
+jobs:
+  registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Retire the published verifier version and verify the commercial listing
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://registry.modelcontextprotocol.io/v0.1/servers
+          commercial="$base/io.github.moelayyan90%2Fxguard/versions/latest"
+          curl -fsS --retry 2 "$commercial" | jq -e '.server.name == "io.github.moelayyan90/xguard" and ._meta["io.modelcontextprotocol.registry/official"].status == "active"' >/dev/null
+          curl -fsSL --retry 2 --max-time 90 https://github.com/modelcontextprotocol/registry/releases/download/v1.8.7/mcp-publisher_linux_amd64.tar.gz -o "$RUNNER_TEMP/publisher.tar.gz"
+          echo "00b21004149a4ce66f0782508ae4a2bce67d1bea395a8da0bd8028159fb59579  $RUNNER_TEMP/publisher.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/publisher.tar.gz" -C "$RUNNER_TEMP" mcp-publisher
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/mcp-publisher" status --status deleted --message "This local extension was withdrawn by its maintainer. The supported commercial remote server is io.github.moelayyan90/xguard." io.github.moelayyan90/xguard-open-verifier 1.0.0
+          lookup="$base/io.github.moelayyan90%2Fxguard-open-verifier/versions/1.0.0"
+          for attempt in 1 2 3 4 5; do
+            code=$(curl -sS --max-time 15 -o "$RUNNER_TEMP/listing.json" -w '%{http_code}' -H 'Cache-Control: no-cache' "$lookup")
+            if [[ "$code" == 404 || "$code" == 410 ]]; then exit 0; fi
+            if [[ "$code" == 200 ]] && jq -e '._meta["io.modelcontextprotocol.registry/official"].status == "deleted"' "$RUNNER_TEMP/listing.json" >/dev/null; then exit 0; fi
+            sleep 4
+          done
+          exit 1
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: write
+    steps:
+      - name: Unpublish the specific release while preserving its assets and history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="repos/$GITHUB_REPOSITORY/releases/461022176"
+          gh api "$release" | jq -e '.tag_name == "open-verifier-v1.0.0" and .immutable == false' >/dev/null
+          gh api --method PATCH "$release" -F draft=true | jq -e '.draft == true and .tag_name == "open-verifier-v1.0.0"'
+  card-readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the existing merchant credential without a financial transaction
+        env:
+          LIVE_ADMIN_KEY: ${{ secrets.LIVE_ADMIN_KEY || secrets.XGUARD_OPERATOR_KEY }}
+        run: node scripts/paypal-readiness-check.mjs
