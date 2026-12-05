@@ -5,9 +5,9 @@ import { prepaidCheckout, prepaidPurchase } from './prepaid.js';
 import { checkoutPage, checkoutScript } from './prepaid-site.js';
 import { sourceSpec } from '../live/adapters.ts';
 import { canonicalFact } from '../live/paid-data.ts';
-import { BASE, routeFor, fits, amountFor, price } from './catalog.js';
+import { BASE, SERVICES, routeFor, fits, amountFor, price } from './catalog.js';
 import { ROOT, TITLE, MCP, A2A, catalog, card, connections, openApi, toolsList, landing } from './discovery.js';
-import { handlePaidWebFetch, livePaidProofKey, recoverOutcome } from '../paid-agent-entry.js';
+import { gatewayConfig, handlePaidWebFetch, livePaidProofKey, recoverOutcome } from '../paid-agent-entry.js';
 import { readPublicJson } from '../core/public-contract.js';
 import { ownerRevenue } from './revenue.js';
 import { adminIdentity } from '../live/security.ts';
@@ -21,6 +21,19 @@ const prefix = ROOT + '/';
 const discoveryPaths = new Set(['/api/paid/v1','/api/paid/v1/catalog','/v1/checkout/catalog','/v1/commerce/catalog','/.well-known/xguard-live.json','/identity','/.well-known/xguard-action-cloud.json']);
 const isHost = h => ['xguardgate.com','www.xguardgate.com','api.xguardgate.com'].includes(h);
 const id = () => 'xgr_' + crypto.randomUUID().replaceAll('-','');
+function paymentDiscovery(env, origin) {
+  const result = {x402Version:2,service_role:'resource_server',pricing:price(),services:BASE+'/catalog'};
+  // Index only the same-origin, fixed-price canonical routes. In particular,
+  // a batch is not a fixed-price SKU and must not be listed as one.
+  if (origin !== new URL(BASE).origin || deployment.payment_state_write_version < 7) return result;
+  const resources = SERVICES.filter(d => d.route !== 'batch').flatMap(d => {
+    const config = gatewayConfig(env,false,{capability:d.id,query:d.example});
+    if (!config.configured) return [];
+    return [{resource:config.resource,method:'POST',description:d.description,input_example:d.example,
+      accepts:[{scheme:config.rail.scheme,network:config.network,asset:config.asset,amount:config.amount,payTo:config.payTo}]}];
+  });
+  return {...result,resources};
+}
 function final(request,res,env) {
   const h = new Headers(res.headers);
   h.set('cache-control','private, no-store'); h.set('cdn-cache-control','no-store'); h.set('cloudflare-cdn-cache-control','no-store');
@@ -128,7 +141,8 @@ async function dispatch(req,env,ctx,legacy) {
     if (['/','/pricing','/marketplace','/developers','/install','/connect','/products'].includes(path)) return landing();
     if (at === '/server.json') return json(registryManifest);
     if (path === '/mcp/server-card') return json(mcpServerCard);
-    if (at === '/.well-known/x402' || at === '/supported') return json({x402Version:2,service_role:'resource_server',pricing:price(),services:BASE+'/catalog'});
+    if (at === '/.well-known/x402') return json(paymentDiscovery(env,url.origin));
+    if (at === '/supported') return json({x402Version:2,service_role:'resource_server',pricing:price(),services:BASE+'/catalog'});
     if (at === '/proof-key' || path === '/api/paid/v1/proof-key' || path === '/.well-known/xguard-proof-key.json') return json(await livePaidProofKey(env));
     if (path === '/llms.txt' || path === '/robots.txt') return new Response(path === '/robots.txt' ? 'User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: https://xguardgate.com/sitemap.xml\n' : TITLE+'\n'+BASE+'/catalog\n'+MCP+'\n'+A2A+'\n', {headers:{'content-type':'text/plain; charset=utf-8'}});
     if (path === '/sitemap.xml') return new Response('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['https://xguardgate.com/','https://xguardgate.com/checkout',BASE+'/catalog',BASE+'/openapi.json'].map(s=>'<url><loc>'+s+'</loc></url>').join('')+'</urlset>',{headers:{'content-type':'application/xml'}});

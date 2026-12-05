@@ -14,13 +14,21 @@ const providers = choice('github','cloudflare','anthropic','openai','npm');
 const service = (route, name, description, schema, example) => ({
   id: 'intel-' + route, route, name, description, schema, example, amount: '1000',
 });
+// Public discovery fixtures only; never include a buyer's private API spec.
+const orderApi = requiredStore => ({
+  openapi: '3.1.0', info: { title: 'Example Orders API', version: requiredStore ? '2.0.0' : '1.0.0' },
+  paths: { '/orders': { get: {
+    ...(requiredStore ? { parameters: [{ name: 'storeId', in: 'query', required: true, schema: { type: 'string' } }] } : {}),
+    responses: { '200': { description: 'Order list' } },
+  } } },
+});
 const definitions = [
   service('facts','Live Facts 2.0','Read one recorded primary-source fact, its verification time, age, confidence and recent observations.',
     object({ fact }), { fact: 'npm/react/latest-version' }),
   service('dependencies','Dependency Intelligence','Check an exact release against OSV. For npm and PyPI, include publisher evidence, withdrawal or deprecation, and the linked GitHub repository’s archive state when available.',
     object(pkg), { ecosystem: 'npm', name: 'react', version: '19.0.0' }),
   service('breaking-changes','API Breaking Changes','Compare two supplied OpenAPI 3 documents for route, parameter, authentication and JSON contract changes. Unsupported constructs are reported explicitly.',
-    object({ before: { type: 'object' }, after: { type: 'object' } }), {}),
+    object({ before: { type: 'object' }, after: { type: 'object' } }), { before: orderApi(false), after: orderApi(true) }),
   service('models','AI Model Intelligence','Read a published OpenAI model card, one observed price field, or compare the documented text-token costs of two models for a bounded workload.',
     {oneOf:[object({fact}),object({model:text(80)}),object({models:{type:'array',minItems:2,maxItems:2,items:text(80)},input_tokens:{type:'integer',minimum:0,maximum:10000000},output_tokens:{type:'integer',minimum:0,maximum:1000000}})]}, {model:'gpt-4o'}),
   service('compatibility','Code Compatibility','Check an exact runtime or peer version against an exact npm release’s published Node.js engine or peer dependency range.',
@@ -50,7 +58,7 @@ const definitions = [
   service('changes','Fact changes','Read adjacent observations for a fact or one page of recorded changes to a source.',
     {oneOf:[object({fact}),object({entity:text(220),change:text(100),page},['entity'])]}, {fact:'npm/react/latest-version'}),
   service('evidence','Observation evidence','Retrieve one primary-source evidence record by canonical source and observation ID.',
-    object({ entity: text(220), observation: text(100) }), {}),
+    object({ entity: text(220), observation: text(100) }), { entity: 'npm/react', observation: 'example-observation-id' }),
 ];
 export const SERVICES = Object.freeze(definitions);
 const byId = new Map(definitions.map(d => [d.id, d]));
