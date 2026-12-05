@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { SERVICES, BASE } from '../apps/relay/src/intelligence/catalog.js';
+import { SERVICES, BASE, fits } from '../apps/relay/src/intelligence/catalog.js';
 import { inspectIntelligenceOffer } from '../sdk/paid-api.js';
 import { runGlamaProductionCheck } from './glama-production-check.mjs';
 
@@ -11,7 +11,6 @@ const root = '/api/intelligence/v1';
 const audience = origins[1] + '/internal/release-health';
 const manifest = JSON.parse(readFileSync(new URL('../server.json',import.meta.url)));
 const fact = {fact:'npm/react/latest-version'};
-const docs = {openapi:'3.1.0', paths:{}};
 
 async function monitorCredential() {
   const url = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
@@ -65,11 +64,15 @@ export async function checkProduction({candidate,tag,full=false,fetchImpl=fetch,
     assert.deepEqual(catalog.services.map(s=>s.id),SERVICES.map(s=>s.route));
     assert.deepEqual(await (await check(origin+'/server.json',200)).json(),manifest);
     for(const service of full ? SERVICES : SERVICES.filter(s=>s.route==='facts')) {
-      const input=service.route==='breaking-changes'?{before:docs,after:docs}:service.route==='evidence'?{entity:'npm/react',observation:'release-check'}:service.example;
+      const input=service.example;
       const endpoint=origin+root+'/'+service.route;
       const response=await check(endpoint,402,post(input));
       const challenge=JSON.parse(Buffer.from(response.headers.get('payment-required'),'base64'));
       inspectIntelligenceOffer(BASE+'/'+service.route,input,challenge);
+      const example=challenge.extensions?.bazaar?.info?.input;
+      assert.equal(example?.method,'POST',service.route+' Bazaar method');
+      assert.ok(fits(service.schema,example?.body),service.route+' Bazaar body must match its live input contract');
+      assert.deepEqual(example.body,service.example,service.route+' Bazaar body must be a public fixture');
       assert.ok(!('result' in await response.json()),service.route);
       if (full) {
         const rejected=await check(endpoint,402,post(input,{'payment-signature':'invalid','idempotency-key':response.headers.get('idempotency-key'),'x-xguard-quote':response.headers.get('x-xguard-quote')}));
