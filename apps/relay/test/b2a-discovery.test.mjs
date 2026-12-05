@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { BASE, BATCH_LIMIT, SERVICES, price } from '../src/intelligence/catalog.js';
 import { card, catalog, landing, openApi, toolName, toolsList } from '../src/intelligence/discovery.js';
+import { intelligenceSurface } from '../src/intelligence/surface.js';
 
 test('additive discovery metadata mirrors only executable paid-only service contracts', () => {
   const c = catalog(), spec = openApi(), mcp = toolsList(), a2a = card();
@@ -48,4 +49,21 @@ test('branded landing links live routes, preserves prepaid checkout and locks it
   const csp = response.headers.get('content-security-policy');
   assert.ok(csp.includes("style-src 'sha256-" + digest + "'"));
   assert.match(csp, /frame-ancestors 'none'/);
+});
+
+test('x402 seller manifest advertises fixed-price same-origin services without exposing facilitator settings', async () => {
+  const env={XGUARD_PAYMENT_ENVIRONMENT:'production',XGUARD_TREASURY_USDC_ADDRESS:'0x1111111111111111111111111111111111111111',
+    XGUARD_PAID_FACILITATOR:'https://facilitator.invalid',XGUARD_INFRASTRUCTURE_COST_BUDGET_USD_MICROS:'100',XGUARD_PAYMENT_COST_BUDGET_USD_MICROS:'0'};
+  const get=(host,options)=>intelligenceSurface(new Request(host+'/.well-known/x402'),options,{}).then(r=>r.json());
+  const indexed=await get('https://api.xguardgate.com',env);
+  assert.equal(indexed.services,BASE+'/catalog');
+  assert.deepEqual(indexed.resources.map(r=>r.resource),SERVICES.filter(d=>d.route!=='batch').map(d=>BASE+'/'+d.route));
+  for (const r of indexed.resources) {
+    assert.equal(r.method,'POST');
+    assert.equal(r.accepts[0].payTo,env.XGUARD_TREASURY_USDC_ADDRESS);
+    assert.equal(r.accepts[0].amount,'1000');
+  }
+  assert.doesNotMatch(JSON.stringify(indexed),/facilitator\.invalid/);
+  assert.deepEqual((await get('https://api.xguardgate.com',{})).resources,[]);
+  assert.equal((await get('https://xguardgate.com',env)).resources,undefined);
 });

@@ -63,6 +63,18 @@ export async function checkProduction({candidate,tag,full=false,fetchImpl=fetch,
     }
     assert.deepEqual(catalog.services.map(s=>s.id),SERVICES.map(s=>s.route));
     assert.deepEqual(await (await check(origin+'/server.json',200)).json(),manifest);
+    const paymentDiscovery=await (await check(origin+'/.well-known/x402',200)).json();
+    assert.equal(paymentDiscovery.services,BASE+'/catalog');
+    if (origin===origins[1]) {
+      const fixed=SERVICES.filter(service=>service.route!=='batch');
+      assert.deepEqual(paymentDiscovery.resources.map(r=>r.resource),fixed.map(service=>BASE+'/'+service.route));
+      for (const [i,r] of paymentDiscovery.resources.entries()) {
+        assert.equal(r.method,'POST');
+        assert.equal(r.accepts[0].amount,fixed[i].amount);
+        assert.equal(r.accepts[0].network,'eip155:8453');
+        assert.ok(fits(fixed[i].schema,r.input_example));
+      }
+    } else assert.equal(paymentDiscovery.resources,undefined);
     for(const service of full ? SERVICES : SERVICES.filter(s=>s.route==='facts')) {
       const input=service.example;
       const endpoint=origin+root+'/'+service.route;
@@ -73,6 +85,8 @@ export async function checkProduction({candidate,tag,full=false,fetchImpl=fetch,
       assert.equal(example?.method,'POST',service.route+' Bazaar method');
       assert.ok(fits(service.schema,example?.body),service.route+' Bazaar body must match its live input contract');
       assert.deepEqual(example.body,service.example,service.route+' Bazaar body must be a public fixture');
+      const indexed=paymentDiscovery.resources?.find(item=>item.resource===BASE+'/'+service.route);
+      if (indexed) for (const [key,value] of Object.entries(indexed.accepts[0])) assert.equal(challenge.accepts[0][key],value,service.route+' '+key+' must match the live offer');
       assert.ok(!('result' in await response.json()),service.route);
       if (full) {
         const rejected=await check(endpoint,402,post(input,{'payment-signature':'invalid','idempotency-key':response.headers.get('idempotency-key'),'x-xguard-quote':response.headers.get('x-xguard-quote')}));

@@ -18,10 +18,10 @@ If a premium pilot passes its safety/recovery tests, $0.005 is an evaluation sce
 |---|---|---|
 | [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.moelayyan90%2Fxguard/versions/latest) | Existing active XGuard v6.2.0 record. | Existing listing does not establish paid interoperability or purchase demand. |
 | [Coinbase Bazaar / Agentic Market](https://docs.cdp.coinbase.com/x402/seller/get-discovered) | The 402 emits Bazaar metadata; exact seller-host search and a merchant lookup for the advertised recipient found no core listing. | No independently verified qualifying settlement or listing. Do not change facilitators, accept fees, sign with owner funds, or imply indexing. |
-| [Agent402](https://agent402.tools/api/index?seller=xguardgate.com) | Core host not found in tested index; a distinct Reconcile subdomain record is not the core listing. | Review official submission requirements and verify any listing before claiming it. |
+| [Agent402](https://agent402.tools/sell) | Core host not found in the baseline index; a separate Reconcile record is not the core listing. The candidate exposes 14 fixed-price API-origin resources from the live payment configuration; variable-priced batch stays in the canonical catalog. | Verify the deployed manifest, submit the API origin only, and independently re-read the listing. Indexing is not a successful settlement. |
 | [PayAPI Market](https://payapi.market/openapi.json) | No core listing found in the checked search. | Its own test settlement would not count as an independent sale. |
 | [Glama](https://glama.ai/mcp/servers/moelayyan90/XGuard) | Existing listing; cached documentation advertised the inactive extract path. | Corrected source README; do not claim third-party refresh until observed. |
-| [First-party A2A](https://api.xguardgate.com/.well-known/agent-card.json) | Public card with JSON-RPC interface; no separate marketplace assumed. | Verify client payment handling with a sandbox adapter before claiming drop-in compatibility. |
+| [A2A Registry](https://www.a2a-registry.org/agent/com.xguardgate.xguard_live) | Existing public unclaimed listing reads the live skills. Registry payment status is unknown. | Verify client payment handling with a sandbox adapter before claiming drop-in compatibility. |
 
 ## Release and rollback
 
