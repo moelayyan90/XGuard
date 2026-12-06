@@ -1506,7 +1506,7 @@ function safeLabel(value, fallback = "unknown") {
   return normalized || fallback;
 }
 
-function paymentRequirements(config, quote) {
+export function paymentRailRequirements(config) {
   return {
     scheme: "exact",
     network: config.network,
@@ -1514,9 +1514,16 @@ function paymentRequirements(config, quote) {
     amount: config.amount,
     payTo: config.payTo,
     maxTimeoutSeconds: PAYMENT_TIMEOUT_SECONDS,
+    extra: { name: "USD Coin", version: "2" },
+  };
+}
+
+function paymentRequirements(config, quote) {
+  const rail = paymentRailRequirements(config);
+  return {
+    ...rail,
     extra: {
-      name: "USD Coin",
-      version: "2",
+      ...rail.extra,
       quoteId: quote.quote_id,
       inputDigest: quote.input_digest,
       // Keep outstanding pre-release quotes valid while explicitly declaring the

@@ -67,3 +67,49 @@ test('x402 seller manifest advertises fixed-price same-origin services without e
   assert.deepEqual((await get('https://api.xguardgate.com',{})).resources,[]);
   assert.equal((await get('https://xguardgate.com',env)).resources,undefined);
 });
+
+test('anonymous fixed-price probes expose prices without generating a payable quote', async () => {
+  // No signer, facilitator client, proof authority, or durable storage is bound.
+  const env = {XGUARD_PAYMENT_ENVIRONMENT:'production',XGUARD_TREASURY_USDC_ADDRESS:'0x1111111111111111111111111111111111111111',
+    XGUARD_PAID_FACILITATOR:'https://facilitator.invalid',XGUARD_INFRASTRUCTURE_COST_BUDGET_USD_MICROS:'100',XGUARD_PAYMENT_COST_BUDGET_USD_MICROS:'0'};
+  const send = (url, body, headers={}, vars=env) => intelligenceSurface(new Request(url,{
+    method:'POST',...(body === undefined ? {} : {body}),headers,
+  }),vars,{});
+  const json = {'content-type':'application/json'};
+  const endpoint = BASE+'/facts';
+  const catalog = await (await intelligenceSurface(new Request(new URL(BASE).origin+'/.well-known/x402'),env,{})).json();
+  for (const item of catalog.resources) {
+    for (const body of [undefined,'{}']) {
+      const r = await send(item.resource,body,body === undefined ? {} : json);
+      assert.equal(r.status,402,item.resource);
+      assert.equal(r.headers.get('x-xguard-quote'),null);
+      assert.equal(r.headers.get('idempotency-key'),null);
+      assert.equal(r.headers.get('payment-response'),null);
+      assert.equal(r.headers.get('cache-control'),'private, no-store');
+      const challenge = JSON.parse(Buffer.from(r.headers.get('payment-required'),'base64'));
+      assert.equal(challenge.error,'input_required_for_quote');
+      assert.equal(challenge.resource.url,item.resource);
+      assert.equal(challenge.extensions,undefined);
+      for (const [key,value] of Object.entries(item.accepts[0])) assert.equal(challenge.accepts[0][key],value);
+      const data = await r.json();
+      assert.equal(data.status,'price_discovery_only');
+      assert.equal(data.new_charge,false);
+      assert.equal(data.result,undefined);
+    }
+  }
+  for (const h of ['Payment-Signature','X-Payment','Authorization','X-XGuard-Quote','Idempotency-Key',
+    'X-XGuard-Prepaid-Order','X-XGuard-Checkout-Token','X-XGuard-Credit']) {
+    const r = await send(endpoint,'{}',{...json,[h]:'not-a-payment'});
+    assert.equal(r.status,400,h);
+    assert.equal(r.headers.get('payment-required'),null,h);
+  }
+  for (const body of ['{','[]','null','{"unknown":1}','{"fact":"a","fact":"b"}'])
+    assert.equal((await send(endpoint,body,json)).status,400,body);
+  assert.equal((await send(endpoint,JSON.stringify({fact:'npm/react/latest-version',max_amount_atomic:'999'}),json)).status,400);
+  assert.equal((await send(endpoint,'{}',{'content-type':'text/plain'})).status,415);
+  assert.equal((await send(endpoint,' '.repeat(24001),json)).status,413);
+  assert.equal((await send(BASE+'/batch','{}',json)).status,400);
+  assert.equal((await send(endpoint+'?a=b','{}',json)).status,400);
+  assert.equal((await send(endpoint.replace('api.xguardgate.com','xguardgate.com'),'{}',json)).status,400);
+  assert.equal((await send(endpoint,'{}',json,{})).status,503);
+});

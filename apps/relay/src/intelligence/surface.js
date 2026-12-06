@@ -7,7 +7,8 @@ import { sourceSpec } from '../live/adapters.ts';
 import { canonicalFact } from '../live/paid-data.ts';
 import { BASE, SERVICES, routeFor, fits, amountFor, price } from './catalog.js';
 import { ROOT, TITLE, MCP, A2A, catalog, card, connections, openApi, toolsList, landing } from './discovery.js';
-import { gatewayConfig, handlePaidWebFetch, livePaidProofKey, recoverOutcome } from '../paid-agent-entry.js';
+import { gatewayConfig, handlePaidWebFetch, livePaidProofKey, paymentRailRequirements, recoverOutcome } from '../paid-agent-entry.js';
+import { encodePaymentRequiredHeader } from '@x402/core/http';
 import { readPublicJson } from '../core/public-contract.js';
 import { ownerRevenue } from './revenue.js';
 import { adminIdentity } from '../live/security.ts';
@@ -33,6 +34,27 @@ function paymentDiscovery(env, origin) {
       accepts:[{scheme:config.rail.scheme,network:config.network,asset:config.asset,amount:config.amount,payTo:config.payTo}]}];
   });
   return {...result,resources};
+}
+// Public price discovery is not a quote. It cannot produce an offer token,
+// touch the ledger, fetch a source, or authorize any execution.
+function acceptsPriceProbe(request, url, def) {
+  return url.origin === new URL(BASE).origin && url.pathname === prefix + def.route &&
+    !url.search && def.route !== 'batch' && deployment.payment_state_write_version >= 7 &&
+    !['payment-signature','x-payment','authorization','x-xguard-quote','idempotency-key',
+      'x-xguard-prepaid-order','x-xguard-checkout-token','x-xguard-credit'].some(h => request.headers.has(h));
+}
+function discoveryPrice(env, def) {
+  const config = gatewayConfig(env,false,{capability:def.id,query:def.example});
+  if (!config.configured) return error('payment_not_configured',503,{new_charge:false});
+  const challenge = {
+    x402Version:2, error:'input_required_for_quote',
+    resource:{url:config.resource,description:def.description,mimeType:'application/json'},
+    accepts:[paymentRailRequirements(config)],
+  };
+  return Response.json({...challenge, status:'price_discovery_only', new_charge:false,
+    input_schema:def.schema, input_example:def.example,
+    next:'Submit valid input without a payment signature to get a payable quote. Do not sign this price advertisement.',
+  },{status:402,headers:{'payment-required':encodePaymentRequiredHeader(challenge)}});
 }
 function final(request,res,env) {
   const h = new Headers(res.headers);
@@ -153,7 +175,17 @@ async function dispatch(req,env,ctx,legacy) {
   if (at === '/mcp' || at === '/a2a') return protocol(req,env,at.slice(1));
   if (path.startsWith(prefix)) {
     const service=routeFor(at.slice(1));
-    if (service && req.method === 'POST') return purchase(req,env,service,await read(req),'intelligence-http');
+    if (service && req.method === 'POST') {
+      const discover = acceptsPriceProbe(req,url,service);
+      if (discover && req.body === null && Number(req.headers.get('content-length') || 0) === 0)
+        return discoveryPrice(env,service);
+      let input;
+      try { input = await read(req); }
+      catch (e) { if (discover && e.message === 'empty_body') return discoveryPrice(env,service); throw e; }
+      if (discover && input && Object.getPrototypeOf(input) === Object.prototype && !Object.keys(input).length)
+        return discoveryPrice(env,service);
+      return purchase(req,env,service,input,'intelligence-http');
+    }
     if (service) return error('post_required',405,{method:'POST',input_schema:service.schema});
     return error('route_not_found',404);
   }

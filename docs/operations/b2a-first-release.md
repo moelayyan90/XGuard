@@ -26,3 +26,14 @@ If a premium pilot passes its safety/recovery tests, $0.005 is an evaluation sce
 ## Release and rollback
 
 Deploy through the existing paid-only GitHub workflow. Require the 0% candidate and 5%/100% checks to pass on both domains. The release smoke test checks that the Bazaar example is a valid public fixture for each tested service. Do not send payment, change recipient, migrate Durable Objects, or touch customer state in this discovery release. If a check fails, the workflow restores the immediately previous verified compatible Worker (`d11573ff-6881-47c8-b1d8-648ea598e46a` at the baseline above). Do not roll back to a reader older than version 8. Watch settled deliveries, payer recurrence, liabilities, and measured invoices before expanding; unknown metrics remain unknown, not zero.
+
+### Empty-body x402 price discovery
+
+Anonymous POSTs with no body or an empty JSON object on a fixed-price canonical
+API route can return a price-only HTTP 402 for marketplace crawlers such as
+[Agent402](https://agent402.tools/crawler). It contains a public amount and
+payment rail, but no quote token, offer receipt, execution, or settlement. The
+client must send valid input without a payment signature first, then follow the
+real quote's signed retry instructions. Empty authenticated or signed requests,
+unpriced batches, and legacy aliases do not enter this path. A successful
+crawler probe does not prove external router fulfillment or paid demand.
