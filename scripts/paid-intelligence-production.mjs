@@ -73,6 +73,18 @@ export async function checkProduction({candidate,tag,full=false,fetchImpl=fetch,
         assert.equal(r.accepts[0].amount,fixed[i].amount);
         assert.equal(r.accepts[0].network,'eip155:8453');
         assert.ok(fits(fixed[i].schema,r.input_example));
+        if (full || fixed[i].route==='facts') {
+          const probe=await check(r.resource,402,post({}));
+          const offer=JSON.parse(Buffer.from(probe.headers.get('payment-required'),'base64'));
+          assert.equal(offer.error,'input_required_for_quote');
+          assert.equal(offer.resource.url,r.resource);
+          for (const [key,value] of Object.entries(r.accepts[0])) assert.equal(offer.accepts[0][key],value);
+          assert.equal(probe.headers.get('x-xguard-quote'),null);
+          assert.equal(probe.headers.get('payment-response'),null);
+          const probeBody=await probe.json();
+          assert.equal(probeBody.status,'price_discovery_only');
+          assert.equal(probeBody.new_charge,false);
+        }
       }
     } else assert.equal(paymentDiscovery.resources,undefined);
     for(const service of full ? SERVICES : SERVICES.filter(s=>s.route==='facts')) {
