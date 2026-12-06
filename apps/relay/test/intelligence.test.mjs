@@ -18,6 +18,30 @@ test('atomic units use integers for all batch sizes; malformed batches never obt
   assert.equal(gatewayConfig(env,false,input('batch',{facts:Array(100)})).amount,'100000');
   assert.equal(gatewayConfig({...env,XGUARD_INFRASTRUCTURE_COST_BUDGET_USD_MICROS:'250'},false,input('facts',{})).configured,false);
 });
+test('empty price probes publish Bazaar request examples without issuing a payable quote',async()=>{
+  const env = {XGUARD_PAYMENT_ENVIRONMENT:'production',XGUARD_TREASURY_USDC_ADDRESS:'0x1111111111111111111111111111111111111111',XGUARD_PAID_FACILITATOR:'https://facilitator.example',XGUARD_INFRASTRUCTURE_COST_BUDGET_USD_MICROS:'100',XGUARD_PAYMENT_COST_BUDGET_USD_MICROS:'0'};
+  for (const def of SERVICES.filter(d=>d.route!=='batch')) {
+    for (const init of [{method:'POST'},{method:'POST',body:'{}',headers:{'content-type':'application/json'}}]) {
+      const res=await get(root+'/'+def.route,init,env);
+      assert.equal(res.status,402,def.route);
+      const body=await res.json();
+      const challenge=JSON.parse(Buffer.from(res.headers.get('payment-required'),'base64'));
+      for (const value of [body,challenge]) {
+        const input=value.extensions?.bazaar?.info?.input;
+        assert.equal(input?.method,'POST',def.route);
+        assert.deepEqual(input?.body,def.example,def.route);
+        assert.ok(fits(def.schema,input.body),def.route);
+        assert.equal(value.accepts[0].amount,def.amount);
+        assert.equal(value.error,'input_required_for_quote');
+        assert.equal(value.extensions?.['offer-receipt'],undefined);
+      }
+      assert.equal(body.status,'price_discovery_only');
+      assert.equal(body.new_charge,false);
+      assert.equal(res.headers.get('x-xguard-quote'),null);
+      assert.equal(res.headers.get('payment-response'),null);
+    }
+  }
+});
 test('registered handlers, discovery and both transports agree',async()=>{
   const c=await (await get(root+'/catalog')).json();
   const s=await (await get(root+'/openapi.json')).json();

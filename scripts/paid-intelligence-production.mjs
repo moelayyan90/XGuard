@@ -84,6 +84,12 @@ export async function checkProduction({candidate,tag,full=false,fetchImpl=fetch,
           const probeBody=await probe.json();
           assert.equal(probeBody.status,'price_discovery_only');
           assert.equal(probeBody.new_charge,false);
+          for (const value of [offer,probeBody]) {
+            const input=value.extensions?.bazaar?.info?.input;
+            assert.equal(input?.method,'POST',fixed[i].route+' Bazaar probe method');
+            assert.deepEqual(input?.body,fixed[i].example,fixed[i].route+' Bazaar probe example');
+            assert.ok(fits(fixed[i].schema,input.body));
+          }
         }
       }
     } else assert.equal(paymentDiscovery.resources,undefined);
