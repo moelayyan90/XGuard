@@ -58,7 +58,8 @@ try {
   }
   if (catalog.new_payments_enabled) {
     const endpoint=root+'/facts', input={fact:'npm/react/latest-version'};
-    const call=(body,extra={})=>fetcher(endpoint,{method:'POST',headers:{...headers,...extra},body:JSON.stringify(body)});
+    // Keep extra contract checks in their own Workerd fixture rate bucket.
+    const call=(body,extra={})=>fetcher(endpoint,{method:'POST',headers:{...headers,'cf-connecting-ip':'192.0.2.44',...extra},body:JSON.stringify(body)});
     const r=await call(input);
     const offer=decodePaymentRequiredHeader(r.headers.get('payment-required'));
     const validQuote=offer.extensions.xguard.quote;
