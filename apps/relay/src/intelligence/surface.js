@@ -83,18 +83,24 @@ async function purchase(req,env,def,query,transport,providedKey) {
   const prepaid = req.headers.has('x-xguard-prepaid-order') || req.headers.has('x-xguard-checkout-token');
   if (prepaid && (sig || req.headers.has('x-xguard-credit'))) return error('choose_one_payment_method',400);
   const supplied = req.headers.get('idempotency-key') ?? providedKey;
-  if ((supplied !== undefined && !/^[A-Za-z0-9_-]{8,128}$/.test(supplied)) || ((sig || prepaid) && !supplied)) return error('idempotency_key_required',400);
-  const key = supplied || crypto.randomUUID();
+  // Only the exact canonical Live Facts endpoint supports restoring a server key.
+  const useQuoteKey = !prepaid && supplied === undefined && req.method === 'POST' &&
+    req.url === BASE+'/facts' && transport === 'intelligence-http' && def.route === 'facts';
+  if ((supplied !== undefined && !/^[A-Za-z0-9_-]{8,128}$/.test(supplied)) ||
+      ((prepaid || sig && !useQuoteKey) && !supplied)) return error('idempotency_key_required',400);
+  const key = supplied || (sig ? undefined : crypto.randomUUID());
   const input = {capability:def.id,query:body,idempotency_key:key};
   if (cap !== undefined && (typeof cap !== 'string' || !/^\d{1,12}$/.test(cap) || BigInt(cap) < BigInt(amountFor(input)))) return error('buyer_budget_too_small',400);
   if (req.method === 'HEAD' && (sig || prepaid)) return error('use_get_or_post_to_receive_result',405);
   if (prepaid) return prepaidPurchase(req,env,input);
   if (sig && deployment.payment_state_write_version < 7) return error('new_payments_pending_reader_rollout',503,{new_charge:false});
   if (req.headers.has('x-xguard-credit')) return error('use_original_receipt_recovery',400);
-  const headers = new Headers(req.headers); headers.set('idempotency-key',key);
+  const headers = new Headers(req.headers);
+  if (key) headers.set('idempotency-key',key);
   const financialRequest = new Request(BASE+'/'+def.route,{method:'POST',headers});
-  const result = await handlePaidWebFetch(financialRequest,env,id(),{},false,transport,input);
-  const responseHeaders = new Headers(result.headers); responseHeaders.set('idempotency-key',key);
+  const result = await handlePaidWebFetch(financialRequest,env,id(),{},false,transport,input,{useQuoteKey});
+  const responseHeaders = new Headers(result.headers);
+  if (key) responseHeaders.set('idempotency-key',key);
   responseHeaders.set('x-xguard-intelligence-writer',deployment.payment_state_write_version >= 7 ? 'enabled' : 'pending');
   const invalidAuthorization = sig && result.status === 400 && ['payment_payload_invalid','quote_invalid','quote_required','quote_expired'].includes((await result.clone().json()).error_code);
   return new Response(result.body,{status:invalidAuthorization ? 402 : result.status,headers:responseHeaders});
