@@ -89,7 +89,10 @@ test('anonymous fixed-price probes expose prices without generating a payable qu
       const challenge = JSON.parse(Buffer.from(r.headers.get('payment-required'),'base64'));
       assert.equal(challenge.error,'input_required_for_quote');
       assert.equal(challenge.resource.url,item.resource);
-      assert.equal(challenge.extensions,undefined);
+      // Allow only public discovery metadata; signed offers and payment identifiers remain forbidden.
+      assert.deepEqual(Object.keys(challenge.extensions),['bazaar']);
+      assert.equal(challenge.extensions.bazaar.info.input.method,'POST');
+      assert.deepEqual(challenge.extensions.bazaar.info.input.body,item.input_example);
       for (const [key,value] of Object.entries(item.accepts[0])) assert.equal(challenge.accepts[0][key],value);
       const data = await r.json();
       assert.equal(data.status,'price_discovery_only');

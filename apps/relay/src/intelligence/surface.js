@@ -9,6 +9,7 @@ import { BASE, SERVICES, routeFor, fits, amountFor, price } from './catalog.js';
 import { ROOT, TITLE, MCP, A2A, catalog, card, connections, openApi, toolsList, landing } from './discovery.js';
 import { gatewayConfig, handlePaidWebFetch, livePaidProofKey, paymentRailRequirements, recoverOutcome } from '../paid-agent-entry.js';
 import { encodePaymentRequiredHeader } from '@x402/core/http';
+import { declareDiscoveryExtension } from '@x402/extensions/bazaar';
 import { readPublicJson } from '../core/public-contract.js';
 import { ownerRevenue } from './revenue.js';
 import { adminIdentity } from '../live/security.ts';
@@ -50,6 +51,8 @@ function discoveryPrice(env, def) {
     x402Version:2, error:'input_required_for_quote',
     resource:{url:config.resource,description:def.description,mimeType:'application/json'},
     accepts:[paymentRailRequirements(config)],
+    // Publish the same public POST fixture as a payable quote, without issuing a quote.
+    extensions:declareDiscoveryExtension({method:'POST',bodyType:'json',input:def.example,inputSchema:def.schema}),
   };
   return Response.json({...challenge, status:'price_discovery_only', new_charge:false,
     input_schema:def.schema, input_example:def.example,
