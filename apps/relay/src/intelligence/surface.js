@@ -1,3 +1,4 @@
+import { frontPageIllustration } from './front-page-illustrations.js';
 import { registryManifest, mcpServerCard } from '../live/integrations.ts';
 import { releaseHealth } from './release-health.js';
 import { existingObligation } from './obligations.js';
@@ -157,6 +158,10 @@ async function dispatch(req,env,ctx,legacy) {
     return checkoutPage();
   }
   if (isRead(req) && path === '/assets/intelligence-checkout.js') return checkoutScript();
+  if (isRead(req) && path.startsWith('/assets/xguard-')) {
+    const image = frontPageIllustration(path,req.method);
+    if (image) return image;
+  }
   if (path.startsWith('/v1/prepaid/')) {
     try { return await prepaidCheckout(req,env); }
     catch (e) { return error(e.code || 'prepaid_checkout_unavailable',e.status || 503); }

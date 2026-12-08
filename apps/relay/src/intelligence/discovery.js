@@ -1,3 +1,4 @@
+import { renderFrontPage } from './front-page.js';
 import { BASE, BATCH_LIMIT, SERVICES, price } from './catalog.js';
 export const ROOT = '/api/intelligence/v1';
 export const TITLE = 'XGuard Paid Intelligence';
@@ -102,17 +103,7 @@ h2,h3{margin:0 0 .4rem}.cards p{margin:0}footer{border-top:1px solid #d0ddd5}pre
 const publicPageHeaders = {'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; style-src 'sha256-bADjAC9w4Jz3ijnQfdn0sX5ytGjPh+7EUSlodAkdT/I='; base-uri 'none'; frame-ancestors 'none'"};
 const escape = value => String(value).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 export function landing() {
-  const cards = SERVICES.map(d => `<article><h3>${escape(d.name)}</h3><p>${escape(d.description)}</p></article>`).join('');
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${NETWORK_TITLE} | Live Facts API, MCP &amp; x402</title><meta name="description" content="Find software facts with primary sources and verification times. Connect an AI agent via MCP, A2A or HTTP with pay-per-use pricing."><link rel="canonical" href="${SITE}/"><style>${styles}</style></head>
-<body><header><a class="brand" href="https://xguardgate.com/">XGuard</a><nav aria-label="Primary"><a href="#services">Services</a><a href="#pricing">Pricing</a><a href="${liveFactsGuideURL}">Live Facts quickstart</a><a href="${BASE}/install">Agent setup</a></nav></header>
-<main><section class="hero"><p class="level">Intelligence Execution Network</p><h1>Intelligence Infrastructure for Autonomous AI Agents.</h1>
-<p class="lead">Discover, purchase, and execute evidence-backed intelligence through one machine-native network.</p>
-<div class="actions"><a class="primary" href="#services">Explore Intelligence Services</a><a href="${BASE}/install">Connect Your Agent</a><a href="${BASE}/openapi.json">View API Documentation</a></div></section>
-<section aria-labelledby="services"><h2 id="services">Intelligence services</h2><p><a href="${BASE}/catalog">Machine-readable service catalog and payment instructions</a></p><div class="cards">${cards}</div></section>
-<section aria-labelledby="pricing"><h2 id="pricing">Pricing</h2><p>USD 0.001 per successful atomic operation. A batch of 100 costs USD 0.100. Agents can pay in USDC on Base. Discovery is free. No subscription.</p>
-<p><a href="https://xguardgate.com/checkout">Prepaid checkout · USD 1 for 1,000 operations</a> · <a href="https://xguardgate.com/v1/prepaid/config">Check prepaid availability</a></p></section></main>
-<footer><nav aria-label="Developer resources"><a href="${MCP}">MCP</a><a href="${BASE}/.well-known/agent-card.json">A2A Agent Card</a><a href="${BASE}/openapi.json">OpenAPI</a><a href="${BASE}/proof-key">Receipt verification key</a></nav></footer></body></html>`,
-  {headers:publicPageHeaders});
+  return renderFrontPage({site:SITE,base:BASE,mcp:MCP,title:NETWORK_TITLE,quickstart:liveFactsGuideURL,services:SERVICES});
 }
 
 export function liveFactsGuide() {
