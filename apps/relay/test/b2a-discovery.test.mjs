@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { BASE, BATCH_LIMIT, SERVICES, price } from '../src/intelligence/catalog.js';
-import { card, catalog, landing, openApi, toolName, toolsList } from '../src/intelligence/discovery.js';
+import { card, catalog, landing, LIVE_FACTS_GUIDE, openApi, toolName, toolsList } from '../src/intelligence/discovery.js';
 import { intelligenceSurface } from '../src/intelligence/surface.js';
 
 test('additive discovery metadata mirrors only executable paid-only service contracts', () => {
@@ -115,4 +115,35 @@ test('anonymous fixed-price probes expose prices without generating a payable qu
   assert.equal((await send(endpoint+'?a=b','{}',json)).status,400);
   assert.equal((await send(endpoint.replace('api.xguardgate.com','xguardgate.com'),'{}',json)).status,400);
   assert.equal((await send(endpoint,'{}',json,{})).status,503);
+});
+
+test('organic search routes lead to the canonical guide without changing discovery or API methods', async () => {
+  const host = 'https://xguardgate.com';
+  const guide = host + LIVE_FACTS_GUIDE;
+  const get = url => intelligenceSurface(new Request(url),{},{});
+  const response = await get(guide);
+  assert.equal(response.status,200);
+  const html = await response.text();
+  assert.ok(html.includes('<link rel="canonical" href="' + guide + '">'));
+  assert.ok(html.includes(BASE+'/facts'));
+  assert.match(html,/npm\/react\/latest-version/);
+  assert.doesNotMatch(html,/<script|unsafe-inline/);
+  const style = html.match(/<style>([\s\S]*?)<\/style>/)[1];
+  assert.ok(response.headers.get('content-security-policy').includes(createHash('sha256').update(style).digest('base64')));
+  assert.ok((await (await get(host+'/')).text()).includes(guide));
+  assert.ok((await (await get(host+'/sitemap.xml')).text()).includes('<loc>'+guide+'</loc>'));
+  for (const [url,target] of [
+    [host+'/network/docs',guide],
+    [host+'/network',host+'/#services'],
+    [host+'/action/pricing',host+'/#pricing'],
+    ['https://api.xguardgate.com'+LIVE_FACTS_GUIDE,guide]
+  ]) {
+    const redirect = await get(url);
+    assert.equal(redirect.status,308);
+    assert.equal(redirect.headers.get('location'),target);
+  }
+  const install = await get(host+'/install');
+  assert.equal((await install.json()).mcp, BASE+'/mcp');
+  const post = await intelligenceSurface(new Request(host+LIVE_FACTS_GUIDE,{method:'POST'}),{},{});
+  assert.notEqual(post.status,308);
 });

@@ -6,7 +6,7 @@ import { checkoutPage, checkoutScript } from './prepaid-site.js';
 import { sourceSpec } from '../live/adapters.ts';
 import { canonicalFact } from '../live/paid-data.ts';
 import { BASE, SERVICES, routeFor, fits, amountFor, price } from './catalog.js';
-import { ROOT, TITLE, MCP, A2A, catalog, card, connections, openApi, toolsList, landing } from './discovery.js';
+import { ROOT, TITLE, MCP, A2A, LIVE_FACTS_GUIDE, catalog, card, connections, openApi, toolsList, landing, liveFactsGuide } from './discovery.js';
 import { gatewayConfig, handlePaidWebFetch, livePaidProofKey, paymentRailRequirements, recoverOutcome } from '../paid-agent-entry.js';
 import { encodePaymentRequiredHeader } from '@x402/core/http';
 import { declareDiscoveryExtension } from '@x402/extensions/bazaar';
@@ -166,6 +166,14 @@ async function dispatch(req,env,ctx,legacy) {
   if (at === '/admin/revenue') return ownerRevenue(req,env,read);
   if (isRead(req)) {
     if (at === '/catalog' || path === ROOT || discoveryPaths.has(path)) return json({...catalog(),new_payments_enabled:deployment.payment_state_write_version >= 7});
+    if (path === LIVE_FACTS_GUIDE) {
+      if (url.hostname !== 'xguardgate.com') return Response.redirect('https://xguardgate.com' + LIVE_FACTS_GUIDE,308);
+      return liveFactsGuide();
+    }
+    if (url.hostname === 'xguardgate.com') {
+      const destination = ({'/network':'/#services','/network/docs':LIVE_FACTS_GUIDE,'/action/pricing':'/#pricing'});
+      if (Object.hasOwn(destination,path)) return Response.redirect('https://xguardgate.com' + destination[path],308);
+    }
     if (at === '/install' || path === '/connect') return json(connections());
     if (at === '/openapi.json') return json(openApi());
     if (['/.well-known/agent-card.json','/.well-known/agent.json','/a2a/.well-known/agent-card.json'].includes(at)) return json(card());
@@ -176,7 +184,7 @@ async function dispatch(req,env,ctx,legacy) {
     if (at === '/supported') return json({x402Version:2,service_role:'resource_server',pricing:price(),services:BASE+'/catalog'});
     if (at === '/proof-key' || path === '/api/paid/v1/proof-key' || path === '/.well-known/xguard-proof-key.json') return json(await livePaidProofKey(env));
     if (path === '/llms.txt' || path === '/robots.txt') return new Response(path === '/robots.txt' ? 'User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: https://xguardgate.com/sitemap.xml\n' : TITLE+'\n'+BASE+'/catalog\n'+MCP+'\n'+A2A+'\n', {headers:{'content-type':'text/plain; charset=utf-8'}});
-    if (path === '/sitemap.xml') return new Response('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['https://xguardgate.com/','https://xguardgate.com/checkout',BASE+'/catalog',BASE+'/openapi.json'].map(s=>'<url><loc>'+s+'</loc></url>').join('')+'</urlset>',{headers:{'content-type':'application/xml'}});
+    if (path === '/sitemap.xml') return new Response('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['https://xguardgate.com/','https://xguardgate.com'+LIVE_FACTS_GUIDE,'https://xguardgate.com/checkout',BASE+'/catalog',BASE+'/openapi.json'].map(s=>'<url><loc>'+s+'</loc></url>').join('')+'</urlset>',{headers:{'content-type':'application/xml'}});
     const ownership=glamaOwnershipFetch(req,env); if (ownership) return ownership;
     const paidResult=path.match(/^\/(?:api\/(?:intelligence|paid)\/v1|v1(?:\/marketplace)?)\/results\/(pay_[a-zA-Z0-9_-]{1,120})$/);
     if (paidResult) return recoverOutcome(env,paidResult[1],req.headers.get('x-xguard-quote') || '',id());

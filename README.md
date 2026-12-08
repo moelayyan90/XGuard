@@ -10,6 +10,7 @@ USD 1 pack for 1,000 units when the merchant connection is ready. A batch uses
 one unit per fact. A failed operation consumes no prepaid units.
 
 - [Website and pricing](https://xguardgate.com/)
+- [Live Facts quickstart: check the latest React version](https://xguardgate.com/guides/live-facts-x402)
 - [Prepaid checkout and order recovery](https://xguardgate.com/checkout)
 - [Live card availability](https://xguardgate.com/v1/prepaid/config)
 - [Current services and payment instructions](https://api.xguardgate.com/api/intelligence/v1/catalog)
