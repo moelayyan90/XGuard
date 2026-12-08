@@ -2,6 +2,9 @@ import { BASE, BATCH_LIMIT, SERVICES, price } from './catalog.js';
 export const ROOT = '/api/intelligence/v1';
 export const TITLE = 'XGuard Paid Intelligence';
 const NETWORK_TITLE = 'XGuard Intelligence Execution Network';
+const SITE = 'https://xguardgate.com';
+export const LIVE_FACTS_GUIDE = '/guides/live-facts-x402';
+const liveFactsGuideURL = SITE + LIVE_FACTS_GUIDE;
 const SERVICE_VERSION = '1.0.0';
 export const MCP = BASE + '/mcp', A2A = BASE + '/a2a';
 export const toolName = d => 'xguard.' + d.route.replaceAll('-','_');
@@ -94,13 +97,14 @@ header{display:flex;align-items:center;justify-content:space-between;gap:1rem;fl
 .level{font-size:.9rem;font-weight:700;letter-spacing:.04em;color:#12504b}h1{font-size:clamp(2.15rem,6vw,4.4rem);line-height:1.05;letter-spacing:-.04em;max-width:14ch;margin:.5rem 0 1rem}
 .lead{max-width:42ch;font-size:1.15rem}.actions a{font-weight:700;padding:.65rem .8rem;border:1px solid #12504b;border-radius:.35rem}.actions .primary{color:#fff;background:#12504b}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem;margin-bottom:1.5rem}.cards article{background:#fff;border:1px solid #d0ddd5;padding:1rem;border-radius:.5rem}
-h2,h3{margin:0 0 .4rem}.cards p{margin:0}footer{border-top:1px solid #d0ddd5}
+h2,h3{margin:0 0 .4rem}.cards p{margin:0}footer{border-top:1px solid #d0ddd5}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 `;
+const publicPageHeaders = {'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; style-src 'sha256-bADjAC9w4Jz3ijnQfdn0sX5ytGjPh+7EUSlodAkdT/I='; base-uri 'none'; frame-ancestors 'none'"};
 const escape = value => String(value).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 export function landing() {
   const cards = SERVICES.map(d => `<article><h3>${escape(d.name)}</h3><p>${escape(d.description)}</p></article>`).join('');
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${NETWORK_TITLE}</title><style>${styles}</style></head>
-<body><header><a class="brand" href="https://xguardgate.com/">XGuard</a><nav aria-label="Primary"><a href="#services">Services</a><a href="#pricing">Pricing</a><a href="${BASE}/install">Agent setup</a></nav></header>
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${NETWORK_TITLE} | Live Facts API, MCP &amp; x402</title><meta name="description" content="Find software facts with primary sources and verification times. Connect an AI agent via MCP, A2A or HTTP with pay-per-use pricing."><link rel="canonical" href="${SITE}/"><style>${styles}</style></head>
+<body><header><a class="brand" href="https://xguardgate.com/">XGuard</a><nav aria-label="Primary"><a href="#services">Services</a><a href="#pricing">Pricing</a><a href="${liveFactsGuideURL}">Live Facts quickstart</a><a href="${BASE}/install">Agent setup</a></nav></header>
 <main><section class="hero"><p class="level">Intelligence Execution Network</p><h1>Intelligence Infrastructure for Autonomous AI Agents.</h1>
 <p class="lead">Discover, purchase, and execute evidence-backed intelligence through one machine-native network.</p>
 <div class="actions"><a class="primary" href="#services">Explore Intelligence Services</a><a href="${BASE}/install">Connect Your Agent</a><a href="${BASE}/openapi.json">View API Documentation</a></div></section>
@@ -108,5 +112,24 @@ export function landing() {
 <section aria-labelledby="pricing"><h2 id="pricing">Pricing</h2><p>USD 0.001 per successful atomic operation. A batch of 100 costs USD 0.100. Agents can pay in USDC on Base. Discovery is free. No subscription.</p>
 <p><a href="https://xguardgate.com/checkout">Prepaid checkout · USD 1 for 1,000 operations</a> · <a href="https://xguardgate.com/v1/prepaid/config">Check prepaid availability</a></p></section></main>
 <footer><nav aria-label="Developer resources"><a href="${MCP}">MCP</a><a href="${BASE}/.well-known/agent-card.json">A2A Agent Card</a><a href="${BASE}/openapi.json">OpenAPI</a><a href="${BASE}/proof-key">Receipt verification key</a></nav></footer></body></html>`,
-  {headers:{'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; style-src 'sha256-BSiB/FdPryWxmH5QnfyI0AOXGEb9KplQbvvRUTq7Mqo='; base-uri 'none'; frame-ancestors 'none'"}});
+  {headers:publicPageHeaders});
+}
+
+export function liveFactsGuide() {
+  const endpoint = BASE + '/facts';
+  const title = 'Check the latest React version with Live Facts and x402';
+  const preview = [
+    "curl -i '" + endpoint + "'",
+    "  -H 'Content-Type: application/json'",
+    "  --data '{\"fact\":\"npm/react/latest-version\"}'"
+  ].join(' ');
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} | XGuard</title>
+<meta name="description" content="A working HTTP 402 price-check example for npm package facts, with an MCP setup and payment instructions. No payment is made in the example."><link rel="canonical" href="${liveFactsGuideURL}"><style>${styles}</style></head>
+<body><header><a class="brand" href="${SITE}/">XGuard</a><nav aria-label="Primary"><a href="${SITE}/#services">Services</a><a href="${BASE}/install">Agent setup</a></nav></header>
+<main><article><h1>${title}</h1><p>Live Facts gives an agent a recorded primary-source observation, with its verification time, age and confidence. It is not a promise of a new registry fetch on every call.</p>
+<h2>1. Check the price without paying</h2><p>Run the unsigned command below. It requests payment terms only and neither settles a payment nor returns the paid result.</p>
+<pre>${escape(preview)}</pre>
+<h2>2. Authorize a result only if you want it</h2><p>Live Facts costs $0.001 per successful operation. Use an x402 v2 buyer for USDC on Base. Keep the returned Idempotency-Key and X-XGuard-Quote and send the same request body on retry with the supported payment headers. Configure a budget first. For the complete contract, read the <a href="${BASE}/openapi.json">OpenAPI document</a>.</p>
+<h2>3. Connect from an agent</h2><p>The <a href="${BASE}/install">agent setup</a> lists the supported endpoints and client commands. Connecting an MCP client does not itself authorize purchases.</p>
+<p><a href="${BASE}/catalog">View the live service catalog</a></p></article></main></body></html>`, {headers:publicPageHeaders});
 }
