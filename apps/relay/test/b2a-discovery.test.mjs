@@ -39,7 +39,7 @@ test('additive discovery metadata mirrors only executable paid-only service cont
 test('branded landing links live routes, preserves prepaid checkout and locks its static styles', async () => {
   const response = landing(), page = await response.text();
   assert.equal(response.status, 200);
-  assert.match(page, /<h1>Intelligence Infrastructure for Autonomous AI Agents\.<\/h1>/);
+  assert.match(page, /<h1 id="brand" class="wordmark">XGUARD<\/h1>/);
   assert.match(page, /Prepaid checkout · USD 1 for 1,000 operations/);
   for (const path of ['/install','/catalog','/openapi.json','/.well-known/agent-card.json','/proof-key'])
     assert.ok(page.includes(BASE + path));
@@ -49,6 +49,9 @@ test('branded landing links live routes, preserves prepaid checkout and locks it
   const csp = response.headers.get('content-security-policy');
   assert.ok(csp.includes("style-src 'sha256-" + digest + "'"));
   assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /img-src 'self'/);
+  for (const illustration of ['orange-sculpture','violet-backdrop'])
+    assert.ok(page.includes('/assets/xguard-' + illustration + '.webp'));
 });
 
 test('x402 seller manifest advertises fixed-price same-origin services without exposing facilitator settings', async () => {
@@ -146,4 +149,22 @@ test('organic search routes lead to the canonical guide without changing discove
   assert.equal((await install.json()).mcp, BASE+'/mcp');
   const post = await intelligenceSurface(new Request(host+LIVE_FACTS_GUIDE,{method:'POST'}),{},{});
   assert.notEqual(post.status,308);
+});
+
+test('front page illustrations are routed as same-origin WebP without enabling API calls', async () => {
+  for (const filename of ['orange-sculpture','violet-backdrop']) {
+    const url = 'https://xguardgate.com/assets/xguard-' + filename + '.webp';
+    const get = await intelligenceSurface(new Request(url),{},{});
+    assert.equal(get.status,200);
+    assert.equal(get.headers.get('content-type'),'image/webp');
+    const bytes = Buffer.from(await get.arrayBuffer());
+    assert.equal(bytes.toString('ascii',0,4),'RIFF');
+    assert.equal(bytes.toString('ascii',8,12),'WEBP');
+    assert.ok(bytes.length < 30000);
+    const head = await intelligenceSurface(new Request(url,{method:'HEAD'}),{},{});
+    assert.equal(head.status,200);
+    assert.equal(head.body,null);
+    const post = await intelligenceSurface(new Request(url,{method:'POST'}),{},{});
+    assert.notEqual(post.status,200);
+  }
 });
