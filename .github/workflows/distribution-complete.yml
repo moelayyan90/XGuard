@@ -1,0 +1,51 @@
+name: Complete XGuard directory coverage
+on:
+  push:
+    branches: [distribution/agent402-2026-12-13]
+    paths: [.github/workflows/distribution-complete.yml]
+permissions: {}
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Discover and register remaining documented paid POST endpoints
+        run: |
+          python3 - <<'PY'
+          import urllib.request as u, urllib.error as e, json, base64
+          origin="https://api.xguardgate.com"
+          prefix="/api/intelligence/v1/"
+          existing={"history","compare","changes","evidence"}
+          def call(url, body=None):
+              req=u.Request(url,data=None if body is None else json.dumps(body).encode(),headers={"Content-Type":"application/json","User-Agent":"XGuard-Distribution/1.0"})
+              try:
+                  with u.urlopen(req,timeout=12) as r: return r.status,r.headers,r.read()
+              except e.HTTPError as r: return r.code,r.headers,r.read()
+              except Exception as exc: return 0,{},str(exc).encode()
+          status,_,raw=call(origin+prefix+"openapi.json")
+          if status!=200: raise SystemExit("OpenAPI unavailable")
+          spec=json.loads(raw)
+          for path,ops in spec.get("paths",{}).items():
+              slug=path.rstrip("/").split("/")[-1]
+              op=ops.get("post")
+              if not op or slug in existing or "{" in path: continue
+              url=origin+(path if path.startswith(prefix) else prefix+slug)
+              media=op.get("requestBody",{}).get("content",{}).get("application/json",{})
+              candidates=[media.get("example"),*[x.get("value") for x in media.get("examples",{}).values() if isinstance(x,dict)],{}]
+              for body in candidates:
+                  if not isinstance(body,dict): continue
+                  code,h,b=call(url,body)
+                  if code!=402: continue
+                  try:
+                      challenge=json.loads(base64.b64decode(h["PAYMENT-REQUIRED"])) if h.get("PAYMENT-REQUIRED") else json.loads(b)
+                      if not any(a.get("network")=="eip155:8453" and str(a.get("amount"))=="1000" for a in challenge.get("accepts",[])): continue
+                  except Exception: continue
+                  name=op.get("summary") or slug.replace("-"," ")
+                  status,_,raw=call("https://402index.io/api/v1/register",{"url":url,"name":"XGuard "+name,"protocol":"x402","http_method":"POST","probe_body":json.dumps(body),"description":op.get("description") or name,"price_usd":0.001,"payment_asset":"USDC","payment_network":"Base","category":"data","provider":"XGuard"})
+                  print("402 Index",slug,status,raw.decode(errors="replace")[:1200],flush=True)
+                  if status==429: raise SystemExit("Rate limit reached; stop")
+                  break
+              else: print("Skipped: no verified documented 402",slug,flush=True)
+          status,_,raw=call("https://api.youraitools.co/listing/v1/submit/sub_czedx7v8s2")
+          print("YourAITools status",status,raw.decode(errors="replace")[:5000],flush=True)
+          PY
