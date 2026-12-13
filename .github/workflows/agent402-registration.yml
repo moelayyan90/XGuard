@@ -1,0 +1,26 @@
+name: Register XGuard with Agent402
+on:
+  push:
+    branches: [distribution/agent402-2026-12-13]
+    paths: [.github/workflows/agent402-registration.yml]
+permissions: {}
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Register the canonical public API origin once
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --fail-with-body --max-time 60 \
+            -X POST 'https://agent402.tools/api/index/register' \
+            -H 'Content-Type: application/json' \
+            --data '{"origin":"https://api.xguardgate.com"}'
+          printf '\n'
+      - name: Read public listing result
+        if: always()
+        run: |
+          curl --silent --show-error --fail-with-body --max-time 30 \
+            'https://agent402.tools/api/index?seller=api.xguardgate.com'
+          printf '\n'
