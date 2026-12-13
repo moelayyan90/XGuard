@@ -1,0 +1,30 @@
+name: Submit XGuard to verified x402 directories
+on:
+  push:
+    branches: [distribution/agent402-2026-12-13]
+    paths: [.github/workflows/market-distribution.yml]
+permissions: {}
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Submit five canonical paid resources within x402dash rate limit
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in history compare changes evidence; do
+            url="https://api.xguardgate.com/api/intelligence/v1/$path"
+            payload=$(jq -nc --arg url "$url" '{url:$url}')
+            echo "x402dash $url"
+            curl -sS --max-time 30 -w '\nHTTP %{http_code}\n' -H 'Content-Type: application/json' -d "$payload" https://api.x402dash.com/v1/register || true
+            echo "Market402 $url"
+            curl -sS --max-time 30 -w '\nHTTP %{http_code}\n' -H 'Content-Type: application/json' -d "$payload" https://market402.com/submit || true
+          done
+      - name: Inspect public search indexing prerequisites without altering production
+        run: |
+          for path in robots.txt sitemap.xml; do
+            echo "$path"
+            curl -sSL --max-time 15 -w '\nHTTP %{http_code}\n' "https://xguardgate.com/$path" | head -c 12000 || true
+            echo
+          done
