@@ -1,8 +1,6 @@
 name: Complete XGuard directory coverage
 on:
-  push:
-    branches: [distribution/agent402-2026-12-13]
-    paths: [.github/workflows/distribution-complete.yml]
+  workflow_dispatch:
 permissions: {}
 jobs:
   index:
@@ -42,10 +40,10 @@ jobs:
                   except Exception: continue
                   name=op.get("summary") or slug.replace("-"," ")
                   status,_,raw=call("https://402index.io/api/v1/register",{"url":url,"name":"XGuard "+name,"protocol":"x402","http_method":"POST","probe_body":json.dumps(body),"description":op.get("description") or name,"price_usd":0.001,"payment_asset":"USDC","payment_network":"Base","category":"data","provider":"XGuard"})
-                  print("402 Index",slug,status,raw.decode(errors="replace")[:1200],flush=True)
+                  print("402 Index",slug,status,flush=True)
                   if status==429: raise SystemExit("Rate limit reached; stop")
                   break
               else: print("Skipped: no verified documented 402",slug,flush=True)
           status,_,raw=call("https://api.youraitools.co/listing/v1/submit/sub_czedx7v8s2")
-          print("YourAITools status",status,raw.decode(errors="replace")[:5000],flush=True)
+          print("YourAITools HTTP status",status,flush=True)
           PY
