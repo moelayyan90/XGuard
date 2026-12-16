@@ -1,11 +1,16 @@
 name: Submit XGuard to verified x402 directories
 on:
-  push:
-    branches: [distribution/agent402-2026-12-13]
-    paths: [.github/workflows/market-distribution.yml]
+  workflow_dispatch:
+    inputs:
+      confirm_new_registrations:
+        description: "Confirm all targeted registrations are new and have been checked for duplicates"
+        type: boolean
+        required: true
+        default: false
 permissions: {}
 jobs:
   submit:
+    if: ${{ inputs.confirm_new_registrations == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -17,14 +22,14 @@ jobs:
             url="https://api.xguardgate.com/api/intelligence/v1/$path"
             payload=$(jq -nc --arg url "$url" '{url:$url}')
             echo "x402dash $url"
-            curl -sS --max-time 30 -w '\nHTTP %{http_code}\n' -H 'Content-Type: application/json' -d "$payload" https://api.x402dash.com/v1/register || true
+            curl -sS --output /dev/null --max-time 30 -w '\nHTTP %{http_code}\n' -H 'Content-Type: application/json' -d "$payload" https://api.x402dash.com/v1/register || true
             echo "Market402 $url"
-            curl -sS --max-time 30 -w '\nHTTP %{http_code}\n' -H 'Content-Type: application/json' -d "$payload" https://market402.com/submit || true
+            curl -sS --output /dev/null --max-time 30 -w '\nHTTP %{http_code}\n' -H 'Content-Type: application/json' -d "$payload" https://market402.com/submit || true
           done
       - name: Inspect public search indexing prerequisites without altering production
         run: |
           for path in robots.txt sitemap.xml; do
             echo "$path"
-            curl -sSL --max-time 15 -w '\nHTTP %{http_code}\n' "https://xguardgate.com/$path" | head -c 12000 || true
+            curl -sSL --output /dev/null --max-time 15 -w '\nHTTP %{http_code}\n' "https://xguardgate.com/$path" || true
             echo
           done

@@ -1,11 +1,16 @@
 name: Register XGuard with Agent402
 on:
-  push:
-    branches: [distribution/agent402-2026-12-13]
-    paths: [.github/workflows/agent402-registration.yml]
+  workflow_dispatch:
+    inputs:
+      confirm_new_registrations:
+        description: "Confirm all targeted registrations are new and have been checked for duplicates"
+        type: boolean
+        required: true
+        default: false
 permissions: {}
 jobs:
   register:
+    if: ${{ inputs.confirm_new_registrations == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -13,7 +18,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl --silent --show-error --fail-with-body --max-time 60 \
+          curl --silent --output /dev/null --write-out 'HTTP %{http_code}\\n' --fail --max-time 60 \
             -X POST 'https://agent402.tools/api/index/register' \
             -H 'Content-Type: application/json' \
             --data '{"origin":"https://api.xguardgate.com"}'
@@ -21,6 +26,6 @@ jobs:
       - name: Read public listing result
         if: always()
         run: |
-          curl --silent --show-error --fail-with-body --max-time 30 \
+          curl --silent --output /dev/null --write-out 'HTTP %{http_code}\\n' --fail --max-time 30 \
             'https://agent402.tools/api/index?seller=api.xguardgate.com'
           printf '\n'

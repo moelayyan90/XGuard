@@ -1,11 +1,16 @@
 name: Expand verified x402 distribution
 on:
-  push:
-    branches: [distribution/agent402-2026-12-13]
-    paths: [.github/workflows/distribution-next.yml]
+  workflow_dispatch:
+    inputs:
+      confirm_new_registrations:
+        description: "Confirm all targeted registrations are new and have been checked for duplicates"
+        type: boolean
+        required: true
+        default: false
 permissions: {}
 jobs:
   distribute:
+    if: ${{ inputs.confirm_new_registrations == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -24,7 +29,7 @@ jobs:
               except Exception as exc: return 0,{},str(exc).encode()
           def submit(label,url,payload):
               code,h,b=request(url,payload)
-              print(label,code,b.decode(errors="replace")[:3500],flush=True)
+              print(label,code,flush=True)
               return code
           status,h,raw=request(origin+prefix+"openapi.json")
           try: spec=json.loads(raw)
