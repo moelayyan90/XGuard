@@ -21,7 +21,7 @@ test('atomic units use integers for all batch sizes; malformed batches never obt
 test('empty price probes publish Bazaar request examples without issuing a payable quote',async()=>{
   const env = {XGUARD_PAYMENT_ENVIRONMENT:'production',XGUARD_TREASURY_USDC_ADDRESS:'0x1111111111111111111111111111111111111111',XGUARD_PAID_FACILITATOR:'https://facilitator.example',XGUARD_INFRASTRUCTURE_COST_BUDGET_USD_MICROS:'100',XGUARD_PAYMENT_COST_BUDGET_USD_MICROS:'0'};
   for (const def of SERVICES.filter(d=>d.route!=='batch')) {
-    for (const init of [{method:'POST'},{method:'POST',body:'{}',headers:{'content-type':'application/json'}}]) {
+    for (const init of [{method:'GET'},{method:'POST'},{method:'POST',body:'{}',headers:{'content-type':'application/json'}}]) {
       const res=await get(root+'/'+def.route,init,env);
       assert.equal(res.status,402,def.route);
       const body=await res.json();
@@ -40,7 +40,19 @@ test('empty price probes publish Bazaar request examples without issuing a payab
       assert.equal(res.headers.get('x-xguard-quote'),null);
       assert.equal(res.headers.get('payment-response'),null);
     }
+    const head=await get(root+'/'+def.route,{method:'HEAD'},env);
+    assert.equal(head.status,402,def.route);
+    assert.equal(head.body,null);
+    assert.equal(head.headers.get('x-xguard-quote'),null);
+    assert.equal(head.headers.get('payment-response'),null);
+    assert.equal(JSON.parse(Buffer.from(head.headers.get('payment-required'),'base64')).error,'input_required_for_quote');
+    for (const headers of [{authorization:'Bearer test'},{'payment-signature':'invalid'},{'x-payment':'invalid'},{'idempotency-key':'probe-key'},{'x-xguard-checkout-token':'invalid'}]) {
+      assert.equal((await get(root+'/'+def.route,{method:'GET',headers},env)).status,405);
+    }
+    assert.equal((await get(root+'/'+def.route+'?fact=example',{method:'GET'},env)).status,405);
+    assert.equal((await get(root+'/'+def.route,{method:'POST',body:'not-json',headers:{'content-type':'text/plain'}},env)).status,415);
   }
+  assert.equal((await get(root+'/batch',{},env)).status,405);
 });
 test('registered handlers, discovery and both transports agree',async()=>{
   const c=await (await get(root+'/catalog')).json();
