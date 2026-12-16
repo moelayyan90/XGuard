@@ -197,6 +197,10 @@ async function dispatch(req,env,ctx,legacy) {
   if (at === '/mcp' || at === '/a2a') return protocol(req,env,at.slice(1));
   if (path.startsWith(prefix)) {
     const service=routeFor(at.slice(1));
+    // A bare, unpaid GET/HEAD advertises the fixed price only. It cannot
+    // issue an offer, touch the ledger, or invoke a paid handler.
+    if (service && isRead(req) && acceptsPriceProbe(req,url,service))
+      return discoveryPrice(env,service);
     if (service && req.method === 'POST') {
       const discover = acceptsPriceProbe(req,url,service);
       if (discover && req.body === null && Number(req.headers.get('content-length') || 0) === 0)
