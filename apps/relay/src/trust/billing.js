@@ -2,7 +2,7 @@ import { fail } from '../compute/common.js';
 import { boundedBody } from '../live/security.ts';
 import { store } from './state.js';
 import { slugPattern, offers } from './terms.js';
-import { rowFor } from './index.js';
+import { current } from './index.js';
 const clean = (v, max = 160) =>
   typeof v === 'string' && v.trim().length > 0 && v.length <= max && !/[\x00-\x1f<>]/.test(v);
 export function billingLink(env, plan, id) {
@@ -143,7 +143,7 @@ export async function billingWebhook(req, env) {
   return { received: true, replay: !state.inserted };
 }
 export async function approve(env, b) {
-  const row = rowFor(b?.target);
+  const row = (await current(env)).rows.find((row) => row.slug === b?.target);
   if (
     !row ||
     !clean(b.review_reference) ||

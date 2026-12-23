@@ -137,3 +137,10 @@ console.log(
     links.size +
     ' internal links including runtime checks.',
 );
+
+const isolated = { XGUARD_READ_ONLY_STAGE: '1' };
+const stage = 'https://xguard-trust-staging-v2.test.workers.dev';
+assert.equal(previewRequest(new Request('https://api.xguardgate.com/'), isolated), null);
+assert.equal(previewRequest(new Request(stage + '/v1/prepaid/orders', { method: 'POST' }), isolated), null);
+assert.equal(previewRequest(new Request(stage + '/v2/admin/inbox'), isolated), null);
+assert.ok(previewRequest(new Request(stage + '/badge/xguard.svg'), isolated));

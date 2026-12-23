@@ -64,6 +64,7 @@ function discoveryPrice(env, def) {
 }
 function final(request,res,env) {
   const h = new Headers(res.headers);
+  if(env.XGUARD_READ_ONLY_STAGE==='1')h.set('x-robots-tag','noindex, nofollow');
   h.set('cache-control','private, no-store'); h.set('cdn-cache-control','no-store'); h.set('cloudflare-cdn-cache-control','no-store');
   h.set('strict-transport-security','max-age=31536000');
   h.set('permissions-policy','camera=(), microphone=(), geolocation=(), payment=(self)');

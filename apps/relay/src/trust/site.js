@@ -1,7 +1,7 @@
 import { styles, frontPageAssets } from '../intelligence/front-page.js';
 import { site, slugPattern } from './terms.js';
 import { escape as e, human } from './brief.js';
-import { entry, directory, rowFor, methodology } from './index.js';
+import { entry, directory, observed, methodology } from './index.js';
 const anchor = (path, label, cls = 'pilllink') =>
   '<a class="' + cls + '" href="' + e(path) + '">' + e(label) + '</a>';
 const action = (path, label) => anchor(path, label, 'card-action');
@@ -29,7 +29,7 @@ const select = (label, key, choices, value) =>
     .join('') +
   '</select></label>';
 const form = (path, body, cta, challenge) =>
-  '<form data-gate="' +
+  '<form method="post" data-gate="' +
   path +
   '">' +
   body +
@@ -211,7 +211,7 @@ export async function page(url, env) {
   if (path.startsWith('/trust-index/')) {
     const s = await entry(path.slice(13), env);
     if (!s) return Response.json({ error: 'unknown_target' }, { status: 404 });
-    const row = rowFor(s.slug);
+    const row = observed(s).observation;
     return shell(
       s.slug + ' · ' + s.score + '/100',
       s.status + ' · ' + s.kind + ' · ' + s.checked,

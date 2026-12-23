@@ -10,7 +10,8 @@ const dest = process.env.XGUARD_SCAN_DIR || 'outreach-queue';
 mkdirSync(dest + '/history', { recursive: true });
 const current = dest + '/observations.json',
   bundled = 'apps/relay/src/trust/observations.json';
-const previous = existsSync(current) ? current : bundled;
+const cached = dest + '/history/last-good.json';
+const previous = existsSync(cached) ? cached : existsSync(current) ? current : bundled;
 const old = existsSync(previous) ? JSON.parse(readFileSync(previous)) : null;
 const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
   'sign',
@@ -27,7 +28,8 @@ let repoBudget = 40;
 const sha = async (bytes) => Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
 async function load(url, limit = 5000000) {
   const host = new URL(url).host;
-  await delay(Math.max(0, (last.get(host) || 0) + 1200 - Date.now()));
+  while ((last.get(host) || 0) + 1200 > Date.now())
+    await delay(Math.max(1, last.get(host) + 1200 - Date.now()));
   last.set(host, Date.now());
   const r = await fetch(url, {
     redirect: 'manual',
@@ -206,6 +208,7 @@ rows.sort((a, b) => a.slug.localeCompare(b.slug, 'en'));
 const snapshot = { jwk, rows };
 const json = JSON.stringify(snapshot);
 writeFileSync(current, json + '\n');
+if (!missed.length && rows.length === targets.length) writeFileSync(cached, json);
 writeFileSync(dest + '/history/' + (await digest(json)) + '.json', json);
 writeFileSync(
   dest + '/changes.json',

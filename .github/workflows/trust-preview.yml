@@ -45,7 +45,7 @@ jobs:
           python -m pip install -r scripts/trust-qa.txt
           python -m playwright install chromium --only-shell
           bash scripts/verify-trust.sh
-      - name: Upload inactive version and verify restricted preview
+      - name: Deploy and test isolated read-only staging Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

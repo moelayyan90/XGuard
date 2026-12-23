@@ -4,7 +4,7 @@ import { resolve, dirname } from 'node:path';
 import { createServer } from 'node:http';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { verify } from '../src/trust/receipt.js';
-import { verifyObservation } from '../src/trust/evidence.js';
+import { encode, stable, verifyObservation } from '../src/trust/evidence.js';
 import { fee } from '../src/trust/terms.js';
 import { rowFor, indexKey, sources } from '../src/trust/index.js';
 import { billingLink } from '../src/trust/billing.js';
@@ -14,6 +14,7 @@ const team = randomBytes(32).toString('hex'),
 const path = resolve('apps/relay/.production-build/paid-only-entry.js');
 const env = {
   XGUARD_TEAM_KEY: team,
+  XGUARD_INDEX_TOKEN: randomBytes(32).toString('hex'),
   LIVE_ADMIN_KEY: owner,
   STRIPE_WEBHOOK_SECRET: webhook,
   XGUARD_PAYMENT_ENVIRONMENT: 'production',
@@ -183,6 +184,50 @@ async function run() {
     );
     assert.ok(r.result.structuredContent);
   }
+  const refresh = '/v2/admin/index',
+    scanner = { authorization: 'Bearer ' + env.XGUARD_INDEX_TOKEN };
+  await send(refresh, {}, 403);
+  await send(refresh, { jwk: indexKey, rows: sources.slice(1) }, 400, scanner);
+  const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, [
+    'sign',
+    'verify',
+  ]);
+  const jwk = await crypto.subtle.exportKey('jwk', keys.publicKey);
+  // Tests use the isolated local namespace only. Fixture signatures never leave the process.
+  async function fixture(offset) {
+    const rows = structuredClone(sources);
+    for (const row of rows) {
+      delete row.signature;
+      row.citations.forEach((link) => {
+        link.utc = new Date(Date.now() + offset).toISOString();
+      });
+      row.signature = encode(
+        await crypto.subtle.sign(
+          { name: 'ECDSA', hash: 'SHA-256' },
+          keys.privateKey,
+          new TextEncoder().encode(stable(row)),
+        ),
+      );
+    }
+    return { rows, jwk };
+  }
+  const first = await fixture(-60000);
+  const edit = structuredClone(first);
+  edit.rows[0].facts.indicator = 'edited';
+  await send(refresh, edit, 400, scanner);
+  const savedIndex = await send(refresh, first, 200, scanner);
+  assert.equal(savedIndex.count, sources.length);
+  assert.ok((await send(refresh, first, 200, scanner)).replayed);
+  const second = await send(refresh, await fixture(-30000), 200, scanner);
+  assert.notEqual(second.revision, savedIndex.revision);
+  await send(refresh, first, 409, scanner);
+  assert.equal((await send('/trust-index.json')).revision, second.revision);
+  const archived = await send('/v2/evidence/xguard?revision=' + savedIndex.revision);
+  assert.deepEqual(
+    archived.observation,
+    first.rows.find((x) => x.slug === 'xguard'),
+  );
+  assert.ok(await verify(archived.receipt, key.jwk));
   assert.equal(external, 0);
   console.log(
     'PASS: 100 observations, signed decisions, replay, tampering, x402, forms, inbox, billing, badges, CORS, MCP. No external calls.',

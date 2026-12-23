@@ -1,7 +1,8 @@
+import { refresh } from './refresh.js';
 import { prepareIntelligence } from '../intelligence/engine.js';
 import { livePaidProofKey, livePaidVerifyReceipt, rateLimit } from '../paid-agent-entry.js';
 import { adminIdentity, equalSecret } from '../live/security.ts';
-import { entry, directory, rowFor, indexKey, sources, methodology } from './index.js';
+import { entry, directory, observed, current, sources, methodology } from './index.js';
 import { verify } from './receipt.js';
 import { evaluate, validate } from './decision.js';
 import { store } from './state.js';
@@ -19,6 +20,12 @@ async function limit(req, env, scope, n) {
 }
 async function confirm(req, env, b) {
   await limit(req, env, 'verify', 45);
+  if (b?.receipt?.signature && b?.proofrail?.proof) {
+    const result = await livePaidVerifyReceipt(env, b.receipt.signature, b.proofrail.proof);
+    if (!result.valid || !b.result) return json(result);
+    const linked = (await digest(JSON.stringify(b.result))) === result.proof.body_sha256;
+    return json(linked ? result : { valid: false });
+  }
   if (typeof b?.receipt === 'string' && typeof b.proof === 'string')
     return json(await livePaidVerifyReceipt(env, b.receipt, b.proof));
   const id = b?.id;
@@ -58,7 +65,7 @@ async function decide(req, env, q, purchase, ci) {
 async function publicBrief(target, env, format) {
   const profile = await entry(target, env);
   if (!profile) return miss();
-  const observation = rowFor(target),
+  const { observation, jwk } = observed(profile),
     result = brief(observation);
   const headers = {
     'content-type': format === 'html' ? 'text/html; charset=utf-8' : 'text/markdown; charset=utf-8',
@@ -66,7 +73,7 @@ async function publicBrief(target, env, format) {
       "default-src 'none'; style-src 'sha256-fMNkBq+LIQl3yuzkZQe8d84kmmId4dn2f7s7NH1yVqg='; base-uri 'none'; frame-ancestors 'none'",
   };
   if (format === 'html' || format === 'markdown') return new Response(result[format], { headers });
-  return json({ ...result, profile, observation, jwk: indexKey });
+  return json({ ...result, profile, observation, jwk });
 }
 export async function rpcTrust(name, args, req, env, purchase) {
   const tool = tools.find((t) => t.name === name);
@@ -92,22 +99,30 @@ export async function routeTrust(req, env, purchase, read) {
     if (pages.includes(p) || p.startsWith('/trust-index/')) return page(url, env);
     if (p === '/assets/trust.js')
       return new Response(client, { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
-    if (p === '/trust-index.json' || p === '/v2/trust-index')
+    if (p === '/trust-index.json' || p === '/v2/trust-index') {
+      const view = await current(env);
       return json({
         methodology,
         scope: 'Signed preview observations',
-        jwk: indexKey,
-        entries: await directory(env),
+        jwk: view.jwk,
+        revision: view.revision,
+        previous: view.previous,
+        entries: await directory(env, view),
       });
+    }
     if (p === '/v2/audit')
       return publicBrief(url.searchParams.get('target'), env, url.searchParams.get('format'));
     if (p.startsWith('/v2/verify/')) return confirm(req, env, { id: p.slice(11) });
     const match = p.match(/^\/v2\/(evidence|trust-index)\/([a-z0-9-]+)$/);
     if (match) {
-      const profile = await entry(match[2], env);
+      const revision = url.searchParams.get('revision');
+      if (revision && !/^[a-f0-9]{64}$/.test(revision)) return miss();
+      const view = await current(env, revision || undefined);
+      if (!view || (revision && revision !== view.revision)) return miss();
+      const profile = await entry(match[2], env, revision ? false : undefined, view);
       if (!profile) return miss();
-      const observation = rowFor(profile.slug);
-      const body = { profile, observation, jwk: indexKey, methodology };
+      const { observation, jwk } = observed(profile);
+      const body = { profile, observation, jwk, methodology };
       if (match[1] === 'evidence') {
         const payload = {
           typ: 'xguard-observation-v2',
@@ -144,6 +159,7 @@ export async function routeTrust(req, env, purchase, read) {
     }
   }
   if (!p.startsWith('/v2/')) return null;
+  if (p === '/v2/admin/index' && req.method === 'POST') return json(await refresh(req, env));
   if (p === '/v2/admin/inbox' || p === '/v2/admin/approve') {
     if ((await adminIdentity(req, env)) !== 'bearer') throw fail('owner_required', 401);
     if (readOnly && p.endsWith('/inbox'))

@@ -33,6 +33,11 @@ jobs:
           node scripts/trust-alerts.mjs
         env:
           XGUARD_SUBSCRIPTIONS: ${{ vars.XGUARD_SUBSCRIPTIONS }}
+      - name: Import only a complete signed revision on main
+        if: github.ref == 'refs/heads/main'
+        env:
+          XGUARD_INDEX_TOKEN: ${{ secrets.XGUARD_INDEX_TOKEN }}
+        run: node scripts/sync-trust-index.mjs
       - uses: actions/upload-artifact@v6
         if: always()
         with:

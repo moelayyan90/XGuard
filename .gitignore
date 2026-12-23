@@ -26,3 +26,5 @@ packages/*/build/
 *.tgz
 .mypy_cache/
 .ruff_cache/
+
+apps/relay/.trust-staging.json

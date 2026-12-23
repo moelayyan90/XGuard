@@ -1,5 +1,5 @@
 import { routeFor, fits } from '../intelligence/catalog.js';
-import { entry, rowFor } from './index.js';
+import { entry, observed } from './index.js';
 import { digest, stable } from './evidence.js';
 import { issue } from './receipt.js';
 import { gate, validGate, fee, money } from './terms.js';
@@ -74,7 +74,7 @@ export async function evaluate(q, env, prepare, { atomic = true } = {}) {
     await note(
       'registry',
       eligible ? 'ALLOW' : 'REVIEW',
-      profile ? { profile, observation: rowFor(q.target) } : { target: q.target, status: 'Unverified' },
+      profile ? { profile, ...observed(profile) } : { target: q.target, status: 'Unverified' },
     );
   }
   for (const { service, input } of q.checks || []) {

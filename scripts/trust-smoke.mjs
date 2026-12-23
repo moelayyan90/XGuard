@@ -4,7 +4,11 @@ const base = process.env.XGUARD_PREVIEW_URL || 'https://xguardgate.com';
 const legacy = process.argv.includes('--legacy');
 const production = base === 'https://xguardgate.com';
 if (!production)
-  assert.match(base, /^https:\/\/trust-[a-f0-9]{12}-xguard-mainnet\.[a-z0-9-]+\.workers\.dev$/);
+  assert.match(
+    base,
+    /^https:\/\/(?:trust-[a-f0-9]{12}-xguard-mainnet|xguard-trust-staging-v2)\.[a-z0-9-]+\.workers\.dev$/,
+  );
+const isolated = base.startsWith('https://xguard-trust-staging-v2.');
 const tag = process.env.EXPECTED_TAG;
 let total = 0;
 async function get(path, api = false, method = 'GET', status = 200) {
@@ -24,6 +28,7 @@ async function get(path, api = false, method = 'GET', status = 200) {
     ...(method === 'POST' ? { body: '{}' } : {}),
   });
   assert.equal(r.status, status, path + ' returned ' + r.status);
+  if (isolated) assert.match(r.headers.get('x-robots-tag'), /noindex/);
   if (tag) assert.equal(r.headers.get('x-xguard-worker-version-tag'), tag, path);
   if (process.env.CANDIDATE) assert.equal(r.headers.get('x-xguard-worker-version-id'), process.env.CANDIDATE);
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
@@ -49,7 +54,7 @@ for (const phrase of [
   assert.ok(home.includes(phrase), phrase);
 assert.match(await (await get('/checkout')).text(), /USD 1 buys 1,000/);
 const pack = await (await get('/v1/prepaid/config')).json();
-assert.deepEqual([pack.units, pack.amount_cents, pack.ready], [1000, 100, true]);
+assert.deepEqual([pack.units, pack.amount_cents, pack.ready], [1000, 100, !isolated]);
 const items = await (await get('/api/intelligence/v1/catalog', true)).json();
 assert.equal(items.services.length, 15);
 const key = await (await get('/api/intelligence/v1/proof-key', true)).json();
@@ -89,6 +94,10 @@ if (!legacy) {
   const cors = await get('/v2/clearance', true, 'OPTIONS', 204);
   assert.match(cors.headers.get('access-control-expose-headers'), /Payment-Required/);
   assert.equal(cors.headers.get('access-control-allow-origin'), '*');
+  if (isolated) {
+    const blocked = await fetch(base + '/v2/claim', { method: 'POST', body: '{}', redirect: 'manual' });
+    assert.equal(blocked.status, 421);
+  }
   await get('/llms-full.txt');
   await get('/sitemap.xml');
 }
