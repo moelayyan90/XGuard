@@ -34,8 +34,15 @@ async function confirm(req, env, b) {
   if (id && !saved) return miss();
   if (id && (b.receipt || b.proof || b.payload)) throw fail('choose_one_receipt');
   const receipt = saved?.receipt ?? b?.result?.receipt ?? b?.receipt ?? b;
-  const evidence = saved?.evidence ?? b?.evidence ?? b?.result?.evidence;
+  const evidence =
+    saved?.evidence ??
+    b?.evidence ??
+    (receipt?.payload?.payment_method === 'prepaid' ? undefined : b?.result?.evidence);
+  const isPack = receipt?.payload?.payment_method === 'prepaid';
   const valid =
+    (!isPack ||
+      b?.result === undefined ||
+      (await digest(JSON.stringify(b.result))) === receipt.payload.result_sha256) &&
     (!b?.observation || (await digest(b.observation)) === receipt?.payload?.observation_sha256) &&
     (await verify(receipt, (await livePaidProofKey(env)).jwk)) &&
     (!evidence || (await digest(evidence)) === receipt.payload.evidence_sha256) &&
@@ -66,7 +73,7 @@ async function publicBrief(target, env, format) {
   const profile = await entry(target, env);
   if (!profile) return miss();
   const { observation, jwk } = observed(profile),
-    result = brief(observation);
+    result = brief(observation, profile.evidence);
   const headers = {
     'content-type': format === 'html' ? 'text/html; charset=utf-8' : 'text/markdown; charset=utf-8',
     'content-security-policy':

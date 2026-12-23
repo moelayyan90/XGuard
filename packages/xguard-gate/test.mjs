@@ -11,6 +11,11 @@ test('local planning and closed exit for incomplete inputs', () => {
   try {
     assert.equal(run().status, 2);
     for (const [name, text] of Object.entries({
+      'xguard.models.json': JSON.stringify({
+        models: ['gpt-4o', 'gpt-4o-mini'],
+        input_tokens: 15000,
+        output_tokens: 600,
+      }),
       'package.json': '{"dependencies":{"react":"19.0.0"}}',
       'requirements.txt': 'httpx==0.28.1',
       'pyproject.toml': '[project]\ndependencies=["starlette==0.46.1"]',
@@ -24,7 +29,7 @@ test('local planning and closed exit for incomplete inputs', () => {
     assert.deepEqual(p.issues, []);
     assert.deepEqual(
       p.checks.map((c) => c.service),
-      ['dependencies', 'dependencies', 'dependencies', 'breaking-changes'],
+      ['dependencies', 'dependencies', 'dependencies', 'breaking-changes', 'models'],
     );
     writeFileSync(join(folder, 'requirements.txt'), 'name>=1');
     assert.equal(run().status, 2);

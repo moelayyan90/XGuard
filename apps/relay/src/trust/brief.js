@@ -5,8 +5,8 @@ export const escape = (v) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 export const human = (s) => s.replaceAll('_', ' ');
-export function brief(row) {
-  const url = site + '/v2/evidence/' + row.slug,
+export function brief(row, evidenceURL) {
+  const url = evidenceURL || site + '/v2/evidence/' + row.slug,
     claim = site + '/claim?target=' + row.slug;
   const lines = Object.entries(row.checks).map(
     ([k, v]) => human(k) + ' — ' + (v === null ? 'not measured' : v ? 'observed' : 'criterion not met'),

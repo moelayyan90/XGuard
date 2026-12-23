@@ -15,8 +15,10 @@ export function previewRequest(req, env) {
   if (!stage && (!prefix || env.CF_VERSION_METADATA?.tag !== 'git-' + prefix || u.protocol !== 'https:'))
     return null;
   const probe = req.method === 'POST' && u.pathname === '/api/intelligence/v1/facts';
+  const simulate = stage && req.method === 'POST' && ['/v2/verify', '/v2/clearance'].includes(u.pathname);
   if (
     !probe &&
+    !simulate &&
     !(req.method === 'OPTIONS' && u.pathname === '/v2/clearance') &&
     (!['GET', 'HEAD'].includes(req.method) || !paths.test(u.pathname))
   )
@@ -26,10 +28,31 @@ export function previewRequest(req, env) {
     'cache-control': 'no-cache',
     'content-type': 'application/json',
   };
-  const host = probe || u.pathname === '/.well-known/x402' ? 'api.xguardgate.com' : 'xguardgate.com';
+  const host =
+    probe || simulate || u.pathname === '/.well-known/x402' ? 'api.xguardgate.com' : 'xguardgate.com';
   return new Request('https://' + host + u.pathname + (probe ? '' : u.search), {
     method: req.method,
     headers,
-    ...(probe ? { body: '{}' } : {}),
+    ...(probe ? { body: '{}' } : simulate ? { body: req.body, duplex: 'half' } : {}),
   });
+}
+
+// Keep all review links inside the isolated Worker and make the preview boundary visible.
+export async function stagingResponse(response) {
+  if (!response.headers.get('content-type')?.startsWith('text/html')) return response;
+  const markup = (await response.text())
+    .replaceAll('href="https://xguardgate.com/', 'href="/')
+    .replaceAll('href="https://api.xguardgate.com/', 'href="/')
+    .replace(
+      '<body>',
+      '<body><p role="status">Isolated preview · No payments or submissions. Verify only receipts issued here.</p>',
+    )
+    .replaceAll(
+      /<form method="post" data-gate="\/v2\/(claim|audit|enterprise-intake)">/g,
+      '<form method="post" data-gate="/v2/$1"><fieldset disabled>',
+    )
+    .replace(/<fieldset disabled>([\s\S]*?)<\/form>/g, '<fieldset disabled>$1</fieldset></form>');
+  const headers = new Headers(response.headers);
+  headers.delete('content-length');
+  return new Response(markup, { headers, status: response.status });
 }

@@ -112,6 +112,7 @@ export function extendSpec(spec) {
   spec.components = {
     ...spec.components,
     securitySchemes: {
+      ...spec.components?.securitySchemes,
       Team: { type: 'http', scheme: 'bearer' },
       Payment: header('Payment-Signature'),
       Quote: header('X-XGuard-Quote'),
@@ -120,7 +121,7 @@ export function extendSpec(spec) {
       Stripe: header('Stripe-Signature'),
       Idempotency: header('Idempotency-Key'),
     },
-    schemas: { ClearanceResult: response, Action: schema, Contact: claim },
+    schemas: { ...spec.components?.schemas, ClearanceResult: response, Action: schema, Contact: claim },
   };
   spec['x-xguard-trust'] = manifest;
   for (const route of [...Object.keys(writes), ...reads]) {
@@ -184,5 +185,31 @@ export function extendSpec(spec) {
     };
     spec.paths['/v2/' + route] = { servers: [{ url: api }], [input ? 'post' : 'get']: operation };
   }
+  for (const route of ['trust-index/{slug}', 'evidence/{slug}']) {
+    spec.paths['/v2/' + route].get.parameters.push({
+      name: 'revision',
+      in: 'query',
+      schema: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+    });
+  }
+  spec.paths['/v2/audit'].get = {
+    operationId: 'trust_audit_preview',
+    summary: 'Print a signed observation as an executive brief',
+    parameters: [
+      { name: 'target', in: 'query', required: true, schema: text },
+      { name: 'format', in: 'query', schema: { type: 'string', enum: ['html', 'markdown', 'json'] } },
+    ],
+    responses: {
+      200: {
+        description: 'Dated readiness brief',
+        content: {
+          'application/json': { schema: { type: 'object' } },
+          'text/markdown': { schema: text },
+          'text/html': { schema: text },
+        },
+      },
+      404: { description: 'Unknown target' },
+    },
+  };
   return spec;
 }

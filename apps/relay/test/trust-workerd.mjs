@@ -1,3 +1,4 @@
+import { vaultExport } from '../../../scripts/export-vault.mjs';
 import assert from 'node:assert/strict';
 import { randomBytes, createHmac } from 'node:crypto';
 import { resolve, dirname } from 'node:path';
@@ -87,6 +88,10 @@ async function run() {
   assert.ok((await send('/v2/verify', v)).valid);
   const saved = await send('/v2/verify', { id: v.receipt.payload.id });
   assert.ok(saved.valid);
+  const archive = await vaultExport([saved], key.jwk, saved.receipt.payload.utc);
+  assert.equal(archive.count, 1);
+  assert.equal((await vaultExport([v], key.jwk, '2000-01-01T00:00:00.000Z')).count, 0);
+  await assert.rejects(vaultExport([saved, saved], key.jwk, saved.receipt.payload.utc));
   assert.deepEqual(saved.evidence, v.evidence);
   assert.ok((await send('/v2/verify/' + v.receipt.payload.id)).valid);
   const altered = structuredClone(v);
@@ -95,6 +100,7 @@ async function run() {
   altered.receipt = v.receipt;
   altered.evidence[0].value.sha256 = 'wrong';
   assert.equal((await send('/v2/verify', altered)).valid, false);
+  await assert.rejects(vaultExport([altered], key.jwk, saved.receipt.payload.utc));
   q.checks[0].input.after.paths = {};
   assert.equal((await send('/v2/ci-check', q, 200, auth)).verdict, 'BLOCK');
   const spend = { action: 'pay', target: 'merchant', amount_cents: 15000, limit_cents: 10000 };

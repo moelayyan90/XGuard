@@ -96,7 +96,31 @@ if (!legacy) {
   assert.equal(cors.headers.get('access-control-allow-origin'), '*');
   if (isolated) {
     const blocked = await fetch(base + '/v2/claim', { method: 'POST', body: '{}', redirect: 'manual' });
-    assert.equal(blocked.status, 421);
+    assert.equal(blocked.status, 403);
+    assert.equal((await blocked.json()).error, 'read_only_staging');
+    const post = async (path, value) => {
+      const response = await fetch(base + path, {
+        method: 'POST',
+        body: JSON.stringify(value),
+        redirect: 'error',
+        headers: { 'content-type': 'application/json' },
+        signal: AbortSignal.timeout(20000),
+      });
+      assert.equal(response.headers.get('x-xguard-worker-version-tag'), tag);
+      return response;
+    };
+    const sample = await (await get('/v2/evidence/xguard')).json();
+    assert.ok((await (await post('/v2/verify', sample)).json()).valid);
+    sample.observation.score = -1;
+    assert.equal((await (await post('/v2/verify', sample)).json()).valid, false);
+    const quote = await post('/v2/clearance', { action: 'read', target: 'xguard' });
+    assert.equal(quote.status, 402);
+    assert.equal(
+      JSON.parse(Buffer.from(quote.headers.get('payment-required'), 'base64')).accepts[0].amount,
+      '500000',
+    );
+    assert.ok(quote.headers.has('x-xguard-quote') && !quote.headers.has('payment-response'));
+    total += 4;
   }
   await get('/llms-full.txt');
   await get('/sitemap.xml');

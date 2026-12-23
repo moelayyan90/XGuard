@@ -84,7 +84,26 @@ function inventory() {
       issues.push('Split the OpenAPI contract into smaller comparisons');
     else checks.push({ service: 'breaking-changes', input });
   }
-  if (!checks.length) issues.push('No pinned releases or paired API contracts detected.');
+  if (has('xguard.models.json')) {
+    const { models, input_tokens, output_tokens } = JSON.parse(read('xguard.models.json', 2048));
+    if (
+      !Array.isArray(models) ||
+      models.length !== 2 ||
+      models.some(
+        (m) => typeof m !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,79}$/.test(m) || m.includes('..'),
+      ) ||
+      !Number.isSafeInteger(input_tokens) ||
+      input_tokens < 0 ||
+      input_tokens > 10000000 ||
+      !Number.isSafeInteger(output_tokens) ||
+      output_tokens < 0 ||
+      output_tokens > 1000000 ||
+      (!input_tokens && !output_tokens)
+    )
+      issues.push('Provide two supported model IDs and a positive bounded token workload.');
+    else checks.push({ service: 'models', input: { models, input_tokens, output_tokens } });
+  }
+  if (!checks.length) issues.push('No pinned releases, model comparison or paired API contracts detected.');
 }
 async function main() {
   if (cmd !== 'audit') {

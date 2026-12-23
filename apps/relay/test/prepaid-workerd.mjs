@@ -103,8 +103,18 @@ try {
   await value(op('tools',{task:'fact'},'rail-conflict',{'payment-signature':'invalid'}),400);
   await value(http('/api/intelligence/v1/tools',{task:'fact'},auth),400);
   assert.equal((await balance()).remaining_units,999);
+  assert.ok((await value(http('/v2/verify',duplicate[0]))).valid);
+  assert.equal((await value(http('/v2/verify',{...duplicate[0],result:{changed:true}}))).valid,false);
+  if(process.argv.includes('--with-clearance')){
+    const perform=()=>value(http('/v2/clearance',{action:'read',target:'xguard'},{...auth,'idempotency-key':'prepaid-clearance-test'}));
+    const v=await perform();assert.equal(v.receipt.payload.units,500);
+    assert.equal(v.remaining_units,499);
+    assert.ok((await value(http('/v2/verify',v))).valid);
+    assert.ok((await value(http('/v2/verify',v.result))).valid);
+    assert.ok((await perform()).replayed);assert.equal((await balance()).remaining_units,499);
+  }
   const facts=(n,key)=>value(op('batch',{facts:Array(n).fill(good)},key));
-  for(let i=0;i<9;i++)assert.equal((await facts(100,'hundred-facts-'+i)).receipt.payload.units,100);
+  for(let i=0;i<(process.argv.includes('--with-clearance')?4:9);i++)assert.equal((await facts(100,'hundred-facts-'+i)).receipt.payload.units,100);
   await facts(98,'ninety-eight-facts');
   const final=await Promise.all([job('last-unit-first'),job('last-unit-second')]);assert.deepEqual(final.map(r=>r.status).sort(),[200,402]);
   assert.equal((await balance()).remaining_units,0);assert.equal((await value(job('repeat-same-key'))).replayed,true);

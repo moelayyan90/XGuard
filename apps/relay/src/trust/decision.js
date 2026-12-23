@@ -27,6 +27,13 @@ function finding(key, d) {
     const [current, proposed] = d.comparison;
     if (!current || !proposed || !proposed.status) return 'REVIEW';
     if (/deprecated|retired|shutdown/i.test(proposed.status)) return 'BLOCK';
+    if (
+      [current, proposed].some(
+        (card) =>
+          card.estimated_text_cost_usd == null || !Number.isFinite(Number(card.estimated_text_cost_usd)),
+      )
+    )
+      return 'REVIEW';
     return Number(proposed.estimated_text_cost_usd) <= Number(current.estimated_text_cost_usd)
       ? 'ALLOW'
       : 'REVIEW';
@@ -90,7 +97,15 @@ export async function evaluate(q, env, prepare, { atomic = true } = {}) {
     await note(service, finding(service, data), {
       sha256: result.body_sha256,
       source: data.source || data.evidence || data.advisory?.evidence || null,
-      verdict: data.verdict || null,
+      verdict: data.verdict || data.decision || null,
+      action: data.action,
+      derived_from:
+        service === 'facts'
+          ? { id: data.id, utc: data.verified_at, hash: data.source_hash, value: data.value }
+          : undefined,
+      history: data.observations?.slice(0, 5),
+      changes: data.changes?.slice(0, 5),
+      record: ['compare', 'evidence'].includes(service) ? data : undefined,
       advisories: data.advisory?.advisories.map((a) => a.id) ?? data.advisories?.map((a) => a.id),
       findings: data.findings?.slice(0, 8),
       coverage: data.coverage_limits?.slice(0, 6),
