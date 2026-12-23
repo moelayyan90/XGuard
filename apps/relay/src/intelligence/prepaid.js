@@ -47,7 +47,7 @@ export async function prepaidPurchase(req, env, input) {
   const token = req.headers.get('x-xguard-checkout-token') || '';
   if (!orderPattern.test(orderId) || !tokenPattern.test(token)) return problem('prepaid_credentials_required', 401);
   try {
-    const operation = { token_hash: await digest(token), key: input.idempotency_key,
+    const operation = { ...(input.capability==='trust-clearance-v2'?{clearance:true}:{}),token_hash: await digest(token), key: input.idempotency_key,
       fingerprint: await digest({ capability: input.capability, query: input.query }),
       units: Number(BigInt(amountFor(input)) / UNIT_ATOMIC) };
     let output = await actionCall(env, orderId, 'prepaid-check', operation);

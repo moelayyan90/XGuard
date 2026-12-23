@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+const base = process.env.XGUARD_PREVIEW_URL || 'https://xguardgate.com';
+const legacy = process.argv.includes('--legacy');
+const production = base === 'https://xguardgate.com';
+if (!production)
+  assert.match(base, /^https:\/\/trust-[a-f0-9]{12}-xguard-mainnet\.[a-z0-9-]+\.workers\.dev$/);
+const tag = process.env.EXPECTED_TAG;
+let total = 0;
+async function get(path, api = false, method = 'GET', status = 200) {
+  const origin = production && api ? 'https://api.xguardgate.com' : base;
+  const r = await fetch(origin + path, {
+    method,
+    redirect: 'manual',
+    headers: {
+      'x-xguard-traffic-class': 'synthetic',
+      'cache-control': 'no-cache',
+      'content-type': 'application/json',
+      ...(process.env.CANDIDATE
+        ? { 'cloudflare-workers-version-overrides': 'xguard-mainnet="' + process.env.CANDIDATE + '"' }
+        : {}),
+    },
+    signal: AbortSignal.timeout(20000),
+    ...(method === 'POST' ? { body: '{}' } : {}),
+  });
+  assert.equal(r.status, status, path + ' returned ' + r.status);
+  if (tag) assert.equal(r.headers.get('x-xguard-worker-version-tag'), tag, path);
+  if (process.env.CANDIDATE) assert.equal(r.headers.get('x-xguard-worker-version-id'), process.env.CANDIDATE);
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  if (!legacy) assert.ok(r.headers.has('strict-transport-security'));
+  if (path === '/')
+    console.log(
+      'Worker',
+      r.headers.get('x-xguard-worker-version-id'),
+      r.headers.get('x-xguard-worker-version-tag'),
+    );
+  total++;
+  return r;
+}
+const home = await (await get('/')).text();
+for (const phrase of [
+  'USD 0.001',
+  'USD 0.100',
+  'Prepaid checkout',
+  'Check prepaid availability',
+  'USDC on Base',
+  'Try the Live Facts price check without sending a payment.',
+])
+  assert.ok(home.includes(phrase), phrase);
+assert.match(await (await get('/checkout')).text(), /USD 1 buys 1,000/);
+const pack = await (await get('/v1/prepaid/config')).json();
+assert.deepEqual([pack.units, pack.amount_cents, pack.ready], [1000, 100, true]);
+const items = await (await get('/api/intelligence/v1/catalog', true)).json();
+assert.equal(items.services.length, 15);
+const key = await (await get('/api/intelligence/v1/proof-key', true)).json();
+assert.equal(key.alg, 'ES256');
+assert.ok(key.jwk.x && !key.jwk.d);
+const spec = await (await get('/openapi.json', true)).json();
+const card = await (await get('/.well-known/agent-card.json', true)).json();
+assert.equal(card.skills.length, legacy ? 15 : 19);
+const server = await (await get('/server.json', true)).json();
+if (!legacy) assert.deepEqual(server, JSON.parse(readFileSync('server.json')));
+const x402 = await (await get('/.well-known/x402', true)).json();
+assert.equal(x402.resources.length, 14);
+const price = await get('/api/intelligence/v1/facts', true, 'POST', 402);
+assert.equal(
+  JSON.parse(Buffer.from(price.headers.get('payment-required'), 'base64')).accepts[0].amount,
+  '1000',
+);
+assert.ok(!price.headers.has('payment-response') && !price.headers.has('x-xguard-quote'));
+if (!legacy) {
+  assert.ok(spec.paths['/v2/clearance']);
+  for (const p of [
+    'clearance',
+    'verify',
+    'claim',
+    'audit',
+    'enterprise',
+    'trust-index',
+    'trust-index/xguard',
+  ]) {
+    const r = await get('/' + p);
+    assert.ok(r.headers.has('content-security-policy'));
+    assert.match(r.headers.get('cache-control'), p.startsWith('trust-index') ? /public/ : /no-store/);
+  }
+  assert.ok((await (await get('/trust-index.json')).json()).entries.length >= 100);
+  assert.equal((await (await get('/badge/xguard.json')).json()).slug, 'xguard');
+  assert.match(await (await get('/badge/xguard.svg')).text(), /<svg/);
+  const cors = await get('/v2/clearance', true, 'OPTIONS', 204);
+  assert.match(cors.headers.get('access-control-expose-headers'), /Payment-Required/);
+  assert.equal(cors.headers.get('access-control-allow-origin'), '*');
+  await get('/llms-full.txt');
+  await get('/sitemap.xml');
+}
+console.log(
+  JSON.stringify({ base, total, services: items.services.length, prepaid: pack.ready, charges: 0 }),
+);

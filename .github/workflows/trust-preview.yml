@@ -1,0 +1,52 @@
+name: XGuard read-only trust preview
+on:
+  push:
+    branches: [feat/xguard-global-trust-gate-v2]
+    paths:
+      - "apps/relay/**"
+      - "scripts/trust-*.mjs"
+      - "scripts/upload-trust-preview.mjs"
+      - ".github/workflows/trust-preview.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: xguard-trust-preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    if: github.repository == 'moelayyan90/XGuard' && github.ref == 'refs/heads/feat/xguard-global-trust-gate-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install and verify before uploading any version
+        run: |
+          npm ci --prefix apps/relay --no-audit --no-fund
+          npm audit --prefix apps/relay --omit=dev --audit-level=moderate
+          npm run check
+          npm test
+          npm run build
+          node scripts/durable-object-deploy-guard.mjs origin/main HEAD
+          node apps/relay/test/prepaid-workerd.mjs
+          node apps/relay/test/paid-only-workerd.mjs
+          apps/relay/node_modules/.bin/wrangler deploy --dry-run --outdir .production-build --config apps/relay/wrangler.jsonc
+          python -m pip install -r scripts/trust-qa.txt
+          python -m playwright install chromium --only-shell
+          bash scripts/verify-trust.sh
+      - name: Upload inactive version and verify restricted preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/upload-trust-preview.mjs

@@ -1,3 +1,4 @@
+import {trustState} from './trust/state.js';
 import { FEE_SERVICE } from './financial-authority/fees.js';
 import { computeState, computeAlarm } from './compute/state.js';
 import { actionState, actionAlarm } from './action/state.js';
@@ -297,7 +298,7 @@ export function gatewayConfig(env, testnet = false, outcomeInput = null) {
     upstreamCostMaxUsdMicros: 0,
     marginUsdMicros: marginMicros,
     customerPriceUsdMicros: Number(amount),
-    resource: intel ? INTEL_BASE + "/" + intel.route : live ? `${PAID_BASE}/${live.route}` : marketplace ? marketplace.resource : outcomeInput ? `${API}/v1/execute` : `${API}/v1/tools/web.fetch${testnet ? "/testnet" : ""}`,
+    resource: intel ? intel.resource || INTEL_BASE + "/" + intel.route : live ? `${PAID_BASE}/${live.route}` : marketplace ? marketplace.resource : outcomeInput ? `${API}/v1/execute` : `${API}/v1/tools/web.fetch${testnet ? "/testnet" : ""}`,
   };
 }
 
@@ -1070,6 +1071,7 @@ export class PaidGatewayState {
     if (request.method !== "POST") return doJson({ error: "method_not_allowed" }, 405);
     let body;
     try { body = await request.json(); } catch { return doJson({ error: "invalid_json" }, 400); }
+    if (path.startsWith('/trust-v2/')) return trustState(this.state.storage,path.slice(10),body);
     if (path.startsWith('/action/')) return actionState(this.state, this.env, path.slice('/action/'.length), body);
     if (path.startsWith('/compute/')) return computeState(this.state, this.env, path.slice('/compute/'.length), body);
     if (path.startsWith("/seller/")) {
@@ -2714,7 +2716,7 @@ export async function recoverOutcome(env, paymentIdentifier, quoteToken, id) {
   const quote = await verifyJws(env, quoteToken);
   const sellerQuote = quote?.input?.marketplace && quote.aud === quote.input.marketplace.resource && quote.aud.startsWith(`${API}/p/`);
   const liveQuote = livePaidDefinition(quote?.input?.capability);
-  const validLiveQuote = liveQuote && quote.aud === (definitionFor(liveQuote.id) ? INTEL_BASE : PAID_BASE) + "/" + liveQuote.route;
+  const validLiveQuote = liveQuote && quote.aud === (definitionFor(liveQuote.id)?.resource || (definitionFor(liveQuote.id) ? INTEL_BASE : PAID_BASE) + "/" + liveQuote.route);
   if (!quote || quote.typ !== "xguard-price-quote" || quote.iss !== API || (quote.aud !== `${API}/v1/execute` && !sellerQuote && !validLiveQuote) || quote.payment_identifier !== paymentIdentifier) return error("quote_invalid", 403, id);
   const lookup = await postStub(gatewayIndex(env), "/index/lookup", { payment_identifier: paymentIdentifier });
   if (!lookup.ok) return error("not_found", 404, id);

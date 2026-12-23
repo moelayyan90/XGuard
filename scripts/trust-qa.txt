@@ -1,0 +1,6 @@
+mypy==2.5.0
+ruff==0.17.8
+cryptography==50.0.0
+httpx==0.28.1
+build==1.6.1
+playwright==1.62.0

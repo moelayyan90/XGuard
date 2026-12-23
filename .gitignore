@@ -16,3 +16,13 @@ integrations/compute/quote-token.txt
 integrations/compute/payment-signature.txt
 .live-build/
 apps/relay/src/live/extract-client.generated.js
+
+# Local trust reports and build products
+outreach-queue/
+**/__pycache__/
+*.egg-info/
+packages/*/dist/
+packages/*/build/
+*.tgz
+.mypy_cache/
+.ruff_cache/

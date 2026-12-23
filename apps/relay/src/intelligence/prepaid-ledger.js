@@ -20,7 +20,7 @@ export async function prepaidState(storage, action, body) {
     if (!/^[A-Za-z0-9_-]{8,128}$/.test(body.key)) throw fail('invalid_prepaid_operation', 400);
     const recovery = action === 'prepaid-recover';
     if (!recovery && (!/^[a-f0-9]{64}$/.test(body.fingerprint) || !Number.isInteger(body.units) ||
-        body.units < 1 || body.units > 100)) throw fail('invalid_prepaid_operation', 400);
+        body.units < 1 || body.units > (body.clearance===true?prepaidPack.units:100))) throw fail('invalid_prepaid_operation', 400);
     const key = 'prepaid:operation:' + body.key;
     const existing = await tx.get(key);
     if (existing) {

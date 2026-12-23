@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "xguard": {
-      "url": "https://api.xguardgate.com/mcp"
+      "url": "https://api.xguardgate.com/api/intelligence/v1/mcp"
     }
   }
 }

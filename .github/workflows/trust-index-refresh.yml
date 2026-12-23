@@ -1,0 +1,44 @@
+name: Trust Index evidence refresh
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "19 3 * * *"
+permissions:
+  contents: read
+concurrency:
+  group: trust-index-review
+  cancel-in-progress: false
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci --prefix apps/relay --no-audit --no-fund
+      - uses: actions/cache@v5
+        with:
+          path: outreach-queue/history
+          key: trust-history-${{ github.run_id }}
+          restore-keys: trust-history-
+      - run: node scripts/scan-trust-index.mjs
+        env:
+          XGUARD_REPO_METADATA: "1"
+      - run: |
+          XGUARD_SNAPSHOT=outreach-queue/observations.json node scripts/generate-outreach-pack.mjs
+          node scripts/trust-alerts.mjs
+        env:
+          XGUARD_SUBSCRIPTIONS: ${{ vars.XGUARD_SUBSCRIPTIONS }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: trust-evidence-review
+          path: |
+            outreach-queue/observations.json
+            outreach-queue/changes.json
+            outreach-queue/alert.json
+          retention-days: 7

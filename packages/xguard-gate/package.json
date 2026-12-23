@@ -1,0 +1,36 @@
+{
+  "name": "xguard-gate",
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Signed pre-release checks for local Node, Python and OpenAPI projects",
+  "bin": {
+    "xguard-gate": "dist/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://xguardgate.com/clearance",
+  "repository": {
+    "url": "git+https://github.com/moelayyan90/XGuard.git",
+    "type": "git",
+    "directory": "packages/xguard-gate"
+  },
+  "scripts": {
+    "build": "esbuild cli.mjs --bundle --platform=node --format=esm --packages=external --outfile=dist/cli.js",
+    "test": "npm run build && node --test test.mjs",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "smol-toml": "1.9.1",
+    "yaml": "2.8.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  }
+}

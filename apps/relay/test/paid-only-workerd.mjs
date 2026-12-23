@@ -86,7 +86,7 @@ try {
   }
   const mcp=new Client({name:'intelligence-sdk-check',version:'1.0.0'},{versionNegotiation:{mode:'auto'}});
   await mcp.connect(new StreamableHTTPClientTransport(new URL(origin+'/mcp'),{fetch:fetcher}));
-  try { const list=await mcp.listTools();assert.equal(list.tools.length,SERVICES.length); } finally {await mcp.close();}
+  try { const list=await mcp.listTools();assert.equal(list.tools.length,SERVICES.length+4); } finally {await mcp.close();}
   const factory=new ClientFactory(ClientFactoryOptions.createFrom(ClientFactoryOptions.default,{cardResolver:new DefaultAgentCardResolver({fetchImpl:fetcher}),transports:[new JsonRpcTransportFactory({fetchImpl:fetcher})],preferredTransports:['JSONRPC']}));
   const agent=await factory.createFromUrl(origin);
   const message=await agent.sendMessage({message:Message.fromJSON({messageId:crypto.randomUUID(),role:'ROLE_USER',parts:[{data:{action:'xguard.discover'}}]})});

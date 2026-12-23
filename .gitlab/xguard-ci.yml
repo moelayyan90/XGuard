@@ -1,0 +1,18 @@
+xguard:
+  image: node:24-bookworm
+  stage: test
+  rules:
+    - if: '$CI_COMMIT_REF_PROTECTED == "true"'
+  script:
+    - test -n "$XGUARD_TEAM_KEY"
+    - echo "$XGUARD_REF" | grep -Eq '^[0-9a-f]{40}$'
+    - source_dir="$(mktemp -d)"
+    - git clone --no-checkout https://github.com/moelayyan90/XGuard.git "$source_dir"
+    - git -C "$source_dir" checkout --detach "$XGUARD_REF"
+    - (cd "$source_dir/packages/xguard-gate" && env -u XGUARD_TEAM_KEY npm ci --ignore-scripts && env -u XGUARD_TEAM_KEY npm run build)
+    - node "$source_dir/packages/xguard-gate/dist/cli.js" audit "$CI_PROJECT_DIR" > xguard-report.json
+  artifacts:
+    when: always
+    access: maintainer
+    expire_in: 7 days
+    paths: [xguard-report.json]

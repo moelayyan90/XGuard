@@ -1,3 +1,4 @@
+import {evaluate} from '../trust/decision.js';
 import { BASE, definitionFor, routeFor } from './catalog.js';
 import { compareOpenApi } from './openapi.js';
 import { tokenCost } from './model-card.js';
@@ -55,6 +56,7 @@ export async function prepareIntelligence(input,env,fetcher=fetch) {
   if (!d) throw new Error('unknown_intelligence_operation');
   let data;
   switch (d.route) {
+    case 'clearance': data=await evaluate(q,env,prepareIntelligence);break;
     case 'facts': data = await oneFact(env,q.fact); break;
     case 'batch': data = await batch(env,q.facts); break;
     case 'compare':
@@ -133,6 +135,6 @@ export async function prepareIntelligence(input,env,fetcher=fetch) {
   }
   const body = JSON.stringify(data), bytes = new TextEncoder().encode(body).length;
   if (bytes > 65000) throw new Error('intelligence_result_exceeds_storage_budget');
-  return { data,status:200,final_url:BASE + '/' + d.route,content_type:'application/json',body_sha256:await hash(body),body_bytes:bytes,latency_ms:Date.now()-start,
+  return { data,status:200,final_url:d.resource || BASE + '/' + d.route,content_type:'application/json',body_sha256:await hash(body),body_bytes:bytes,latency_ms:Date.now()-start,
     verification:{ scope:'Evidence and limitations are included in the result.' } };
 }

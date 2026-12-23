@@ -1,0 +1,35 @@
+{
+  "name": "xguard-mcp-guard",
+  "version": "2.0.0",
+  "type": "module",
+  "description": "Verify XGuard clearance before running an agent tool",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/moelayyan90/XGuard.git",
+    "directory": "packages/xguard-mcp-guard"
+  },
+  "homepage": "https://xguardgate.com/clearance",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc --strict --target ES2022 --module NodeNext --declaration --outDir dist index.ts",
+    "test": "npm run build && node --test test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

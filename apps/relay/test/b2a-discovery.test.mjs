@@ -13,9 +13,9 @@ test('additive discovery metadata mirrors only executable paid-only service cont
   assert.equal(c.prepaid.successful_units, 1000);
   assert.deepEqual(c.premium_services, []);
   assert.deepEqual(c.services.map(s => s.id), SERVICES.map(d => d.route));
-  assert.deepEqual(Object.keys(spec.paths), SERVICES.map(d => '/' + d.route));
-  assert.deepEqual(mcp.tools.map(t => t.name), SERVICES.map(toolName));
-  assert.deepEqual(a2a.skills.map(s => s.id), SERVICES.map(toolName));
+  assert.deepEqual(Object.keys(spec.paths).filter(path=>!path.startsWith("/v2/")), SERVICES.map(d => '/' + d.route));
+  assert.deepEqual(mcp.tools.map(t => t.name), SERVICES.map(toolName).concat('pre_action_clearance','check_trust_index','verify_receipt','generate_audit_brief'));
+  assert.deepEqual(a2a.skills.map(s => s.id), SERVICES.map(toolName).concat('pre_action_clearance','check_trust_index','verify_receipt','generate_audit_brief'));
   for (const [i, d] of SERVICES.entries()) {
     const s = c.services[i], op = spec.paths['/' + d.route].post, tool = mcp.tools[i];
     assert.equal(s.endpoint, BASE + '/' + d.route);
@@ -43,7 +43,7 @@ test('branded landing links live routes, preserves prepaid checkout and locks it
   assert.match(page, /Prepaid checkout · USD 1 for 1,000 operations/);
   for (const path of ['/install','/catalog','/openapi.json','/.well-known/agent-card.json','/proof-key'])
     assert.ok(page.includes(BASE + path));
-  assert.doesNotMatch(page, /\/api\/paid\/v1\/extract|<script|unsafe-inline/);
+  assert.doesNotMatch(page, /\/api\/paid\/v1\/extract|<script(?! type="application\/ld\+json">)|unsafe-inline/);
   const style = page.match(/<style>([\s\S]*?)<\/style>/)[1];
   const digest = createHash('sha256').update(style).digest('base64');
   const csp = response.headers.get('content-security-policy');

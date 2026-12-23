@@ -1,3 +1,4 @@
+import {gate,fee} from '../trust/terms.js';
 export const BASE = 'https://api.xguardgate.com/api/intelligence/v1';
 export const UNIT_ATOMIC = 1000n;
 export const BATCH_LIMIT = 100;
@@ -63,9 +64,10 @@ const definitions = [
 export const SERVICES = Object.freeze(definitions);
 const byId = new Map(definitions.map(d => [d.id, d]));
 const byRoute = new Map(definitions.map(d => [d.route, d]));
-export const definitionFor = id => byId.get(id);
+export const definitionFor = id => id===gate.id?gate:byId.get(id);
 export const routeFor = route => byRoute.get(route);
 export function amountFor(input) {
+  if(input.capability===gate.id)return fee(input.query);
   const units = input.capability === 'intel-batch' ? input.query.facts.length : 1;
   if (!Number.isSafeInteger(units) || units < 1 || units > BATCH_LIMIT) throw new Error('invalid_unit_count');
   return (UNIT_ATOMIC * BigInt(units)).toString();

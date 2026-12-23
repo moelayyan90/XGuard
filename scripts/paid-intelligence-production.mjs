@@ -119,13 +119,14 @@ export async function checkProduction({candidate,tag,full=false,fetchImpl=fetch,
       assert.ok(alias.headers.has('payment-required'));
       assert.equal(await (await check(origin+'/fact/'+fact.fact,402,{method:'HEAD',headers:{accept:format}})).text(),'');
     }
-    for(const [path,status] of [['/healthz',401],['/readyz',401],['/admin/paid-revenue',401],[root+'/admin/revenue',401],['/internal/release-health',401],['/changes.atom',503],['/topics',503],['/verify',503],['/settle',503]]) {
+    for(const [path,status] of [['/healthz',401],['/readyz',401],['/admin/paid-revenue',401],[root+'/admin/revenue',401],['/internal/release-health',401],['/changes.atom',503],['/topics',503],['/verify/retired',503],['/settle',503]]) {
       const response=await check(origin+path,status);
       assert.ok((await response.json()).error,path);
     }
+    assert.match(await (await check(origin+'/verify',200)).text(),/Verify a receipt/);
     const rpc=(method,params)=>post({jsonrpc:'2.0',id:1,method,params});
     const tools=await (await check(origin+'/mcp',200,rpc('tools/list',{}))).json();
-    assert.equal(tools.result.tools.length,SERVICES.length);
+    assert.equal(tools.result.tools.length,SERVICES.length+4);
     const mcp=await (await check(origin+'/mcp',402,rpc('tools/call',{name:'xguard.facts',arguments:fact}))).json();
     assert.equal(mcp.error.code,-32042);
     const a2a=await (await check(origin+'/a2a',402,rpc('SendMessage',{message:{messageId:'release-check',role:'ROLE_USER',parts:[{data:{action:'xguard.facts',input:fact}}]}}))).json();
