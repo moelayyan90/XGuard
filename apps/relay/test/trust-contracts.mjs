@@ -144,3 +144,65 @@ assert.equal(previewRequest(new Request('https://api.xguardgate.com/'), isolated
 assert.equal(previewRequest(new Request(stage + '/v1/prepaid/orders', { method: 'POST' }), isolated), null);
 assert.equal(previewRequest(new Request(stage + '/v2/admin/inbox'), isolated), null);
 assert.ok(previewRequest(new Request(stage + '/badge/xguard.svg'), isolated));
+
+// Reproduce an old PaidGatewayState serving requests from the next Worker.
+// The old object returns this exact 404 for a missing internal operation.
+{
+  const { store } = await import('../src/trust/state.js');
+  const { current, entry } = await import('../src/trust/index.js');
+  const calls = [];
+  let status = 404,
+    result = { error: 'not_found' };
+  const old = {
+    ...env,
+    CF_VERSION_METADATA: { id: 'mixed' },
+    PAID_GATEWAY: {
+      idFromName: (n) => n,
+      get: () => ({
+        fetch: async (u) => {
+          calls.push(new URL(u).pathname);
+          return Response.json(result, { status });
+        },
+      }),
+    },
+  };
+  const mixed = (path) =>
+    intelligenceSurface(
+      new Request('https://xguardgate.com' + path, { headers: { 'cache-control': 'no-cache' } }),
+      old,
+      {},
+    );
+  const page = await mixed('/trust-index');
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /Claim, Update, or Dispute/);
+  const index = await (await mixed('/trust-index.json')).json();
+  assert.equal(index.storage, 'legacy');
+  assert.equal(index.entries.length, sources.length);
+  assert.ok(index.entries.every((x) => !x.verified && x.status !== 'XGuard-Verified'));
+  assert.equal((await mixed('/badge/xguard.json')).status, 200);
+  assert.equal((await mixed('/trust-index/xguard')).status, 200);
+  assert.equal(
+    (
+      await entry('xguard', old, {
+        until: '2100-01-01',
+        source_hash: sources.find((r) => r.slug === 'xguard').citations[0].hash,
+      })
+    ).verified,
+    false,
+  );
+  assert.ok(calls.every((p) => p === '/trust-v2/snapshot'));
+  await assert.rejects(store(old, 'put', 'receipt:trial', {}), { status: 503 });
+  await assert.rejects(store(old, 'inbox', '', null, { kind: 'approval' }), { status: 503 });
+  await assert.rejects(current(old, 'f'.repeat(64)), { status: 503 });
+  result = { error: 'other' };
+  assert.equal((await mixed('/trust-index')).status, 503);
+  status = 503;
+  result = { error: 'not_found' };
+  assert.equal((await mixed('/trust-index')).status, 503);
+  status = 200;
+  result = null;
+  const upgraded = await current(old);
+  assert.equal(upgraded.storage, undefined);
+  assert.equal(upgraded.revision, index.revision);
+  console.log('Passed mixed Worker / Durable Object upgrade, no stale seals, no write or error fallback');
+}

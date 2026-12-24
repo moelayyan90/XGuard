@@ -77,6 +77,8 @@ if (previous===sha) {
   }
   try {
     deploy(0);
+    // Allow the version override to propagate before executing the full price probe suite.
+    await wait(30000);
     await retry(()=>evidence(candidate,true));
     deploy(5);
     await wait(60000);

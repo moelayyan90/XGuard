@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { digest, verifyObservation } from '../apps/relay/src/trust/evidence.js';
 const base = process.env.XGUARD_PREVIEW_URL || 'https://xguardgate.com';
 const legacy = process.argv.includes('--legacy');
 const production = base === 'https://xguardgate.com';
@@ -88,7 +89,27 @@ if (!legacy) {
     assert.ok(r.headers.has('content-security-policy'));
     assert.match(r.headers.get('cache-control'), p.startsWith('trust-index') ? /public/ : /no-store/);
   }
-  assert.ok((await (await get('/trust-index.json')).json()).entries.length >= 100);
+  const index = await (await get('/trust-index.json')).json();
+  assert.ok(index.entries.length >= 100);
+  if (production && process.env.CANDIDATE && index.storage === 'legacy') {
+    assert.ok(index.entries.every((s) => s.verified === false && s.status !== 'XGuard-Verified'));
+    const bundle = JSON.parse(readFileSync('apps/relay/src/trust/observations.json'));
+    assert.equal(index.revision, await digest(bundle));
+    assert.deepEqual(index.jwk, bundle.jwk);
+    const entries = new Map(index.entries.map((x) => [x.slug, x]));
+    assert.equal(entries.size, bundle.rows.length);
+    for (const row of bundle.rows) {
+      assert.ok(await verifyObservation(row, bundle.jwk));
+      const item = entries.get(row.slug);
+      assert.equal(item.score, row.score);
+      assert.equal(item.checked, row.citations[0].utc);
+    }
+    console.log('Signed release data served with no seals during storage transition');
+  } else if (production) {
+    assert.equal(index.storage, 'connected', 'The full rollout requires the current Durable Object');
+  } else if (isolated) {
+    assert.equal(index.storage, 'isolated');
+  }
   assert.equal((await (await get('/badge/xguard.json')).json()).slug, 'xguard');
   assert.match(await (await get('/badge/xguard.svg')).text(), /<svg/);
   const cors = await get('/v2/clearance', true, 'OPTIONS', 204);

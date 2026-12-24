@@ -1,7 +1,7 @@
 import snapshot from './observations.json' with { type: 'json' };
 import { site } from './terms.js';
 import { verifyObservation, digest } from './evidence.js';
-import { store } from './state.js';
+import { previousReader, store } from './state.js';
 export const sources = snapshot.rows;
 const bySlug = new Map(sources.map((r) => [r.slug, r]));
 export const indexKey = snapshot.jwk;
@@ -19,6 +19,7 @@ export async function current(env, revision) {
   )
     return revision ? null : snapshot;
   const saved = await store(env, 'snapshot', 'index:active', undefined, { revision });
+  if (saved === previousReader) return { ...snapshot, storage: 'legacy' };
   if (revision && !saved) return null;
   return saved ?? snapshot;
 }
@@ -33,7 +34,10 @@ export async function entry(slug, env, approved, view) {
   const checked = row.citations[0].utc,
     age = Date.now() - Date.parse(checked);
   const stale = age < 0 || age > (row.kind === 'status' ? 3600000 : 7 * 86400000);
-  const approval = approved ?? (env?.PAID_GATEWAY ? await store(env, 'get', 'approval:' + slug) : null);
+  const approval =
+    data.storage === 'legacy'
+      ? null
+      : (approved ?? (env?.PAID_GATEWAY ? await store(env, 'get', 'approval:' + slug) : null));
   const verified =
     !stale &&
     row.score === 100 &&
@@ -63,7 +67,10 @@ export async function entry(slug, env, approved, view) {
 }
 export async function directory(env, view) {
   const data = view ?? (await current(env));
-  const approvals = env?.PAID_GATEWAY ? await store(env, 'inbox', '', null, { kind: 'approval' }) : [];
+  const approvals =
+    data.storage !== 'legacy' && env?.PAID_GATEWAY
+      ? await store(env, 'inbox', '', null, { kind: 'approval' })
+      : [];
   const map = new Map(approvals.map((a) => [a.slug, a]));
   const entries = [];
   for (const s of data.rows) entries.push(await entry(s.slug, null, map.get(s.slug) || false, data));

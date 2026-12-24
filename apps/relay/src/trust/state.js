@@ -25,6 +25,9 @@ export async function trustState(storage, op, data) {
     });
   return Response.json({ error: 'unknown_action' }, { status: 400 });
 }
+// During a gradual upgrade the public Worker and its Durable Object can be on
+// different releases. Only the initial index read can use the signed bundle.
+export const previousReader = Symbol('previousReader');
 export async function store(env, op, key, value, extra = {}) {
   if (!env.PAID_GATEWAY) throw fail('storage_unavailable', 503);
   const ns = env.PAID_GATEWAY,
@@ -34,6 +37,10 @@ export async function store(env, op, key, value, extra = {}) {
     method: 'POST',
     body: JSON.stringify({ key, value, ...extra }),
   });
+  if (op === 'snapshot' && key === 'index:active' && !extra.revision && r.status === 404) {
+    const reply = await r.json().catch(() => null);
+    if (reply?.error === 'not_found' && Object.keys(reply).length === 1) return previousReader;
+  }
   if (!r.ok) throw fail('storage_unavailable', 503);
   return r.json();
 }
