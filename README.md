@@ -1,91 +1,137 @@
-# XGuard — Intelligence Execution Network
+# XGuard · Pre-Action Trust Gate
 
-Discover, purchase and execute bounded, evidence-backed technical intelligence
-through one machine-native network. Start with the live service catalog; the
-documented payment authorization and fulfillment checks apply to every paid call.
+**No high-value autonomous agent action executes without XGuard clearance.**
 
-XGuard charges USD 0.001 per successful operation. Developers and AI agents can
-use HTTP, MCP or A2A and pay in USDC on Base. The consumer checkout offers a
-USD 1 pack for 1,000 units when the merchant connection is ready. A batch uses
-one unit per fact. A failed operation consumes no prepaid units.
+Make this an execution policy in the tool runner, purchasing service or deployment job you control. An agent proposes an action. Your application supplies its limits and required checks. Only a fresh, matching, signed `ALLOW` runs the wrapped operation. `BLOCK` stops it and `REVIEW` sends it to a human. Installing a manifest alone cannot enforce this rule.
 
-- [Website and pricing](https://xguardgate.com/)
-- [Live Facts quickstart: check the latest React version](https://xguardgate.com/guides/live-facts-x402)
-- [Prepaid checkout and order recovery](https://xguardgate.com/checkout)
-- [Live card availability](https://xguardgate.com/v1/prepaid/config)
-- [Current services and payment instructions](https://api.xguardgate.com/api/intelligence/v1/catalog)
-- [Connect an agent](https://api.xguardgate.com/api/intelligence/v1/install)
-- [Production verification and existing purchases](docs/operations/paid-intelligence-transition.md)
+[Trust Index](https://xguardgate.com/trust-index) · [Clearance](https://xguardgate.com/clearance) · [Verify](https://xguardgate.com/verify) · [Audit](https://xguardgate.com/audit) · [Enterprise](https://xguardgate.com/enterprise) · [Live catalog](https://api.xguardgate.com/api/intelligence/v1/catalog)
 
-The following sections document earlier services and integrations. Current
-availability and prices are published in the live catalog above.
+The v2 links and self-observation badges below target the release domain. Check the catalog for `trust_gate` before using v2. The service can only describe evidence it actually observed. A badge does not establish identity, solvency or legal compliance.
 
-## XGuard Compute — x402 USDC inference and GPU gateway
+[![XGuard agent card](https://xguardgate.com/badge/xguard.svg)](https://xguardgate.com/trust-index/xguard)
+[![XGuard API](https://xguardgate.com/badge/xguard-api.svg)](https://xguardgate.com/trust-index/xguard-api)
 
-The compute product is implemented inside the existing XGuard Worker, with
-input-bound quotes, a default 25% markup, atomic prepaid spending caps,
-settlement-before-execution, compatible-provider routing and signed receipts.
-Provider connections are not activated without funded credentials, eligible
-models/templates and applicable resale permission. Check
-[production compute health](https://api.xguardgate.com/v1/compute/health) before
-purchase; unavailable compute never requests payment.
+## Run the gate
 
-- [Product](https://xguardgate.com/compute) · [Providers](https://api.xguardgate.com/v1/compute/providers)
-- [JavaScript, Python, cURL and MCP examples](integrations/compute/README.md)
-- [Activation requirements and current limits](docs/operations/compute-gateway-20261115.md)
-
-Local fixture success is not a real paid canary, upstream execution or proof of
-profit. Existing XGuard public facts, routing, witness and payment services
-remain available through their current contracts.
-
-
-The historical [XGuard Extract implementation](docs/live/EXTRACTION.md) is
-not currently available for new production purchases. Do not send a payment
-for the historical extraction URL. For available tools, use the live catalog.
-
-**The live facts layer for AI.**
-
-Current facts. Source verified. Change tracked. Machine readable.
-
-XGuard Live observes public primary sources and publishes compact, canonical facts with verification timestamps, source evidence and immutable history. People and machines retrieve the same data through ordinary HTTP. No account, SDK, plugin or paid API key is needed for public facts.
-
-[Live site](https://xguardgate.com) · [Fact index](https://xguardgate.com/topics) · [Methodology](https://xguardgate.com/methodology) · [Changes](https://xguardgate.com/changes) · [Connect AI tools](https://xguardgate.com/install)
+The npm and Python distributions are staged for review. Use the checked-out source until the packages are published. From the repository root, build with Node 24 and install the Python package in a dedicated Python 3.11+ environment.
 
 ```sh
-curl https://xguardgate.com/fact/npm/react/latest-version
-curl -H 'Accept: text/markdown' https://xguardgate.com/fact/npm/react/latest-version
-curl -H 'Accept: application/json' https://xguardgate.com/fact/npm/react/latest-version
+npm ci --prefix packages/xguard-mcp-guard
+npm run build --prefix packages/xguard-mcp-guard
+python -m pip install ./packages/xguard-mcp-guard-py
 ```
 
-A published observation includes the current or last observed value, source URL, source hash, observed/verified timestamps, freshness limit, previous value and history. STALE/UNKNOWN never imply a current verified value. Verification means a match to the source at retrieval, not independent certification of every publisher claim. Candidates remain unpublished until schema and source checks pass.
+JavaScript and TypeScript callers can put this single call around an MCP, OpenAI, Anthropic, A2A or LangChain function. The example callback has no side effects.
 
-## Connect an AI client
+```js
+import { guard } from './packages/xguard-mcp-guard/dist/index.js'
+await guard({action:'read', target:'xguard'}, () => 'permitted', {apiKey:process.env.XGUARD_TEAM_KEY})
+```
 
-Use [XGuard Live's MCP endpoint](https://xguardgate.com/mcp) with Streamable HTTP and call `xguard.fact.get` with `{"factId":"npm/react/latest-version"}`. Free public fact reads need no account or API key. [Install in your client](https://xguardgate.com/install) or use the [A2A agent card](https://xguardgate.com/.well-known/agent-card.json).
+Python callers can wrap a synchronous CrewAI, LangGraph, AutoGen or MCP tool at the same boundary.
 
-## Development
+```python
+import os
+from xguard_mcp_guard import Guard
+Guard(api_key=os.environ["XGUARD_TEAM_KEY"]).run({"action":"read","target":"xguard"}, lambda: "permitted")
+```
 
-Use Node 24.
+The team key belongs on a trusted server. Use one payment rail per request. [Node options](packages/xguard-mcp-guard/README.md) and [Python options](packages/xguard-mcp-guard-py/README.md) cover x402 callbacks, prepaid balances, key pinning and opt-in read caching.
+
+### Get a price without paying
+
+```sh
+curl -si https://api.xguardgate.com/api/intelligence/v1/facts -H 'Content-Type: application/json' -d '{}'
+curl -si https://api.xguardgate.com/v2/clearance -H 'Content-Type: application/json' -d '{"action":"procure","target":"supplier","amount_cents":15000,"limit_cents":20000}'
+```
+
+Expect HTTP 402 and `Payment-Required`. The empty first request is a nonpayable price advertisement. The second returns a quote for the clearance service and does not initiate the underlying purchase. [Live Facts quickstart](https://xguardgate.com/guides/live-facts-x402) · [Check prepaid availability](https://xguardgate.com/v1/prepaid/config) · [Checkout and recovery](https://xguardgate.com/checkout)
+
+## How decisions and evidence fit together
+
+1. **Clearance** uses `POST /v2/clearance` or `/v2/ci-check`. Check declared releases, package advisories, model costs, compatibility, OpenAPI changes, provider evidence, current registry status and spending limits. A missing paid source aborts preparation before settlement.
+2. **Audit vault** records the policy, request digest, evidence, UTC, verdict and proof. Paste the signed result or its `xgc_` ID in [Verify](https://xguardgate.com/verify). A signature authenticates the recorded decision. Execution and settlement need separate evidence.
+3. **Trust Index** exposes [JSON](https://xguardgate.com/trust-index.json), source links, timestamps, badges and a [free correction channel](https://xguardgate.com/claim). A verified seal requires owner review and current evidence. Payment does not raise a score.
+
+### Verify a clearance
+
+Save a complete clearance response to `decision.json`. Use the public key from the service you queried, never a key supplied inside an untrusted receipt.
+
+```sh
+curl -fsS https://api.xguardgate.com/api/intelligence/v1/proof-key -o public-key.json
+curl -fsS https://api.xguardgate.com/v2/verify -H 'Content-Type: application/json' --data-binary @decision.json
+```
+
+Require `valid: true`, match target, request hash, nonce, evidence and age, then enforce the signed verdict. [Offline verification examples and replay](docs/TRUST_OPERATIONS.md) cover Node and Python.
+
+## CI and local audit
+
+After a trusted checkout, add the following step to an authorized job. Keep keys out of untrusted fork workflows. Pin the revision reviewed by your team.
+
+```yaml
+- uses: moelayyan90/XGuard/.github/actions/xguard-gate@fc632332c9b211a3dcee8f29f6a155c989d917b7
+  with:
+    team-key: ${{ secrets.XGUARD_TEAM_KEY }}
+```
+
+The default blocks failed or incomplete checks. The [root action](action.yml) retains its ATS-100 default. Use `mode: clearance` for the new path. [GitLab template](.gitlab/xguard-ci.yml) · [CLI instructions](packages/xguard-gate/README.md)
+
+```sh
+npm ci --prefix packages/xguard-gate
+npm run build --prefix packages/xguard-gate
+node packages/xguard-gate/dist/cli.js audit . --plan
+```
+
+Review the plan before sending any data. Supply only approved, non-secret project documents. After registry publication the command will be `npx xguard-gate audit .`.
+
+## Compatibility
+
+HTTP uses `POST https://api.xguardgate.com/api/intelligence/v1/{route}`. The MCP and A2A identifiers below remain available. One successful legacy operation costs USD 0.001.
+
+| Existing service | Route | Tool |
+|---|---|---|
+| Live Facts 2.0 | facts | xguard.facts |
+| Dependency Intelligence | dependencies | xguard.dependencies |
+| API Breaking Changes | breaking-changes | xguard.breaking_changes |
+| AI Model Intelligence | models | xguard.models |
+| Code Compatibility | compatibility | xguard.compatibility |
+| Production Failure Intelligence | failures | xguard.failures |
+| Infrastructure Intelligence | infrastructure | xguard.infrastructure |
+| AI Agent Tool Intelligence | tools | xguard.tools |
+| Software Security Intelligence | security | xguard.security |
+| Machine Decision API | decisions | xguard.decisions |
+| Fact batch | batch | xguard.batch |
+| Fact history | history | xguard.history |
+| Historical value comparison | compare | xguard.compare |
+| Fact changes | changes | xguard.changes |
+| Observation evidence | evidence | xguard.evidence |
+
+The four additions are `pre_action_clearance`, `check_trust_index`, `verify_receipt` and `generate_audit_brief`. Read the [MCP manifest](server.json), [A2A card](https://api.xguardgate.com/.well-known/agent-card.json), [OpenAPI](https://api.xguardgate.com/openapi.json) and [x402 descriptor](https://api.xguardgate.com/.well-known/x402). Connect through `https://xguardgate.com/mcp` with Streamable HTTP.
+
+## Pricing
+
+| Service | Terms in USD | How to start |
+|---|---|---|
+| Legacy intelligence | Discovery free, 0.001 per successful operation, 0.100 for 100. No subscription. | USDC on Base via x402 or prepaid 1 for 1,000 units. An unavailable batch item aborts the whole batch before settlement. |
+| Verified monitoring | 99–999/month | [Claim an endpoint](https://xguardgate.com/claim) |
+| Critical clearance | 0.50–10 fixed or marginal 0.1%–0.5%, 0.50 minimum | [Request a quote](https://xguardgate.com/clearance) |
+| CI/CD Gatekeeper | 199–2,000/month | [Team inquiry](https://xguardgate.com/claim?plan=team) |
+| Enterprise vault | 10,000–50,000 annually, prepaid by agreement | [Retention and invoicing](https://xguardgate.com/enterprise) |
+| Pre-release audit | 1,500–4,000 per engagement | [48–72h sprint or pilot](https://xguardgate.com/audit) |
+
+Commercial ranges are proposed terms. Without a configured billing link the form records an invoice inquiry. Agreements, support, retention and owner verification require human review.
+
+## Build and operate
 
 ```sh
 npm ci --prefix apps/relay
-npm run check
-npm test
-npm run build
-npm run --prefix apps/relay live:test-runtime
-npm run dev
+npm run check && npm test && npm run build
+apps/relay/node_modules/.bin/wrangler deploy --dry-run --outdir .production-build --config apps/relay/wrangler.jsonc
+python -m pip install -r scripts/trust-qa.txt
+python -m playwright install chromium --only-shell
+bash scripts/verify-trust.sh
 ```
 
-Local development uses a separate Worker config and local SQLite Durable Objects. Production smoke checks are read-only and excluded from business metrics: `npm run smoke`. The primary-source check is `node scripts/live-source-check.mjs`; robots restrictions, rate limits and changed source schemas can legitimately prevent collection.
+[Operations and rollback](docs/TRUST_OPERATIONS.md) · [72-hour playbook](docs/72_HOUR_LAUNCH_PLAYBOOK.md) · [Ecosystem submissions](docs/ECOSYSTEM_SYNC.md) · [Payment recovery](docs/operations/paid-intelligence-transition.md) · [Migration history](docs/live/MIGRATION.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-## Operations
-
-The production Worker is `xguard-mainnet`. Cron runs every ten minutes; persistent shard alarms collect due sources with domain limits and backoff. Cloudflare cache serves bounded, format-specific representations. `/healthz` exposes real counts and scheduler health. `/admin` requires an owner key and protects all mutations.
-
-Deployment: use a pull request, pass CI/CodeQL, merge, then the **Deploy XGuard Live** workflow deploys the tested commit. Manual deployment with existing Cloudflare credentials: `npx --prefix apps/relay wrangler deploy --config apps/relay/wrangler.jsonc --tag git-$(git rev-parse --short=12 HEAD)`. Production lifecycle changes must first pass `node scripts/durable-object-deploy-guard.mjs <deployed-git-ref> HEAD` and be isolated from runtime changes.
-
-See [operations and rollback](docs/live/OPERATIONS.md) and [migration inventory](docs/live/MIGRATION.md). The former execution gateway is retained solely for state/recovery compatibility and historical reference; it is not the public Live product. Historical result recovery still requires its original signed quote. Legacy marketing and release workflows are archived and do not run.
-
-## Monetization
-
-Launch mode is **observe**. Cloudflare Pay Per Crawl eligibility and Pay Per Use buyer participation require confirmation in the owner's Cloudflare account. The application does not fabricate revenue, simulate paid production traffic or equate crawler requests with paid use. Actual provider report imports and invoice costs are separate, auditable records. No report means unknown account revenue, not proven zero. Discovery remains free even when eligible high-value detail pages are later configured for paid retrieval.
+Historical compute, extraction and earlier gateway materials remain in the repository for maintenance. Use the live catalog to determine what can be purchased. Synthetic probes and checkout inquiries are excluded from sales.

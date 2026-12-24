@@ -1,9 +1,10 @@
+import {offers} from '../trust/terms.js';
 export const frontPageAssets = Object.freeze({
   sculpture:'/assets/xguard-orange-sculpture.webp',
   backdrop:'/assets/xguard-violet-backdrop.webp'
 });
 
-const styles = `
+export const styles = `
 :root{font:16px/1.38 Arial,Helvetica,sans-serif;color:#212123;background:#4114cb}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-height:100vh;background:linear-gradient(156deg,#6122d6 1%,#5320d7 46%,#2910bd 100%)}
 a{color:inherit;text-decoration:none}a:focus-visible{outline:3px solid #262122;outline-offset:3px}a:hover{text-decoration:underline}.stage{position:relative;overflow:hidden;isolation:isolate;padding:clamp(42px,7.36vw,98px) 0 clamp(42px,7.2vw,92px)}.stage-art{position:absolute;z-index:-1;width:clamp(335px,47vw,720px);height:auto;right:-3.5vw;top:-4.5vw;pointer-events:none}
@@ -25,18 +26,27 @@ a{color:inherit;text-decoration:none}a:focus-visible{outline:3px solid #262122;o
 `;
 const esc = v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 export function renderFrontPage({site,base,mcp,title,quickstart,services}) {
+  const description='Check agent payments, software releases and vendors before acting. Verify signed decisions and review public source evidence.';
+  const structured={'@context':'https://schema.org','@graph':[
+    {'@type':'Organization',name:'XGuard',url:site},
+    {'@type':'SoftwareApplication',name:'XGuard Pre-Action Trust Gate',url:site,applicationCategory:'DeveloperApplication',operatingSystem:'Web',offers:[
+      {'@type':'Offer',name:'Live Facts',price:'0.001',priceCurrency:'USD',url:site+'/#pricing'},
+      ...offers.map(([,name,price,,path])=>({'@type':'Offer',name,description:price,url:site+path,priceCurrency:'USD'}))]},
+    {'@type':'FAQPage',mainEntity:[{'@type':'Question',name:'Can I check the price without paying?',acceptedAnswer:{'@type':'Answer',text:'Try the Live Facts price check without sending a payment.'}}]}]};
+  const pillars=[['/clearance','Pre-action clearance','Check payments, API calls, dependencies and releases before an agent acts.'],['/verify','Audit vault','Verify signed decisions and replay the checks behind them.'],['/trust-index','Trust Index','Inspect dated evidence about vendors, tools and public endpoints.']];
+  const cards=offers.map(([id,name,price,cta,path,copy])=>`<section class="pricing" aria-labelledby="price-${id}"><h2 id="price-${id}">${name}</h2><p><strong>${price}</strong></p><p>${copy}</p><p><a class="card-action" href="${path}">${esc(cta)}</a></p></section>`).join('');
   const pills = services.map(d=>`<a class="tag" href="#service-${esc(d.route)}">${esc(d.name)}</a>`).join('');
   const detail = services.map(d=>`<article id="service-${esc(d.route)}"><h3>${esc(d.name)}</h3><p>${esc(d.description)}</p></article>`).join('');
-  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} | Live Facts API, MCP &amp; x402</title><meta name="description" content="Find software facts with primary sources and verification times. Connect an AI agent via MCP, A2A or HTTP with pay-per-use pricing."><link rel="canonical" href="${site}/"><style>${styles}</style></head>
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>XGuard Pre-Action Trust Gate | Live Facts API, MCP &amp; x402</title><meta name="description" content="${description}"><link rel="canonical" href="${site}/"><meta property="og:title" content="XGuard Pre-Action Trust Gate"><meta property="og:type" content="website"><meta property="og:url" content="${site}/"><meta property="og:image" content="${site}${frontPageAssets.sculpture}"><meta property="og:description" content="${description}"><meta name="twitter:card" content="summary"><meta name="twitter:title" content="XGuard Pre-Action Trust Gate"><meta name="twitter:description" content="${description}"><script type="application/ld+json">${JSON.stringify(structured)}</script><style>${styles}</style></head>
 <body><div class="stage"><img class="stage-art" src="${frontPageAssets.backdrop}" alt="" width="720" height="620"><div class="sheet">
-<header class="top"><a class="mini-brand" href="${site}/"><span class="mini-badge" aria-hidden="true">X</span><span>Intelligence<br>for AI agents</span></a><nav aria-label="Primary"><a class="pilllink" href="#services">Services</a><a class="pilllink" href="${quickstart}">Quickstart</a><a class="pilllink" href="#pricing">Pricing</a><a class="pilllink" href="${base}/install">Connect</a></nav></header>
-<main><section class="hero" aria-labelledby="brand"><h1 id="brand" class="wordmark">XGUARD</h1><img class="hero-art" src="${frontPageAssets.sculpture}" alt="" width="450" height="390"><p class="hero-copy">Evidence-backed intelligence for AI agents. <a href="${quickstart}">See how it works</a>.</p></section>
+<header class="top"><a class="mini-brand" href="${site}/"><span class="mini-badge" aria-hidden="true">X</span><span>Trust gate<br>for AI agents</span></a><nav aria-label="Primary"><a class="pilllink" href="#services">Services</a><a class="pilllink" href="${quickstart}">Quickstart</a><a class="pilllink" href="#pricing">Pricing</a><a class="pilllink" href="${base}/install">Connect</a><a class="pilllink" href="/trust-index">Trust Index</a><a class="pilllink" href="/verify">Verify</a></nav></header>
+<main><section class="hero" aria-labelledby="brand"><h1 id="brand" class="wordmark">XGUARD</h1><img class="hero-art" src="${frontPageAssets.sculpture}" alt="" width="450" height="390"><p class="hero-copy">Pre-action trust for AI agents. <a href="${quickstart}">See how it works</a>.</p></section>
 <section class="tiles" aria-label="Get started">
-<div class="tile tile-main"><h2>Give your agent facts it can trace back to the source.</h2><a class="card-action" href="#services">Explore services</a></div>
-<div class="tile-split"><div class="tile-row"><div class="tile tile-muted"><p>Find software facts, compare API changes, and check the evidence behind each result.</p></div><a class="tile tile-square" href="${base}/install"><span class="card-action">Connect your agent</span></a></div>
+<div class="tile tile-main"><h2>No high-value autonomous agent action executes without XGuard clearance.</h2><a class="card-action" href="#services">Explore services</a></div>
+<div class="tile-split"><div class="tile-row"><div class="tile tile-muted"><p>Enforce this policy in your agent before payments, API calls or deployments.</p></div><a class="tile tile-square" href="${base}/install"><span class="card-action">Link agent</span></a></div>
 <div class="tile tile-violet"><p>Try the Live Facts price check without sending a payment.</p><a class="card-action" href="${quickstart}">Open quickstart</a></div></div></section>
-<section class="services" aria-labelledby="services"><h2 id="services">Choose what your agent needs to know.</h2><div class="tags">${pills}</div><a class="pilllink" href="${base}/catalog">Machine-readable service catalog and payment instructions</a><div class="catalog-details">${detail}</div></section>
-<section class="pricing" aria-labelledby="pricing"><h2 id="pricing">Pay per result.</h2><p>USD 0.001 per successful atomic operation. A batch of 100 costs USD 0.100. Agents can pay in USDC on Base. Discovery is free. No subscription.</p><p><a class="card-action" href="${site}/checkout">Prepaid checkout · USD 1 for 1,000 operations</a> <a href="${site}/v1/prepaid/config">Check prepaid availability</a></p></section></main>
-<footer class="foot"><strong>XGuard</strong><nav aria-label="Developer resources"><a href="${mcp}">MCP</a><a href="${base}/.well-known/agent-card.json">A2A Agent Card</a><a href="${base}/openapi.json">OpenAPI</a><a href="${base}/proof-key">Receipt verification key</a></nav></footer></div></div></body></html>`,
+<section class="services" aria-labelledby="services"><h2 id="services">Choose what your agent needs to know.</h2><div class="catalog-details">${pillars.map(([path,name,copy])=>`<article><h3><a href="${path}">${name}</a></h3><p>${copy}</p></article>`).join('')}</div><div class="tags">${pills}</div><a class="pilllink" href="${base}/catalog">Machine-readable service catalog and payment instructions</a><div class="catalog-details">${detail}</div></section>
+<section class="pricing" aria-labelledby="pricing"><h2 id="pricing">Pay per result.</h2><p>USD 0.001 per successful atomic operation. A batch of 100 costs USD 0.100. Agents can pay in USDC on Base. Discovery is free. No subscription.</p><p><a class="card-action" href="${site}/checkout">Prepaid checkout · USD 1 for 1,000 operations</a> <a href="${site}/v1/prepaid/config">Check prepaid availability</a></p></section>${cards}</main>
+<footer class="foot"><strong>XGuard</strong><nav aria-label="Developer resources"><a href="${base}/install">MCP</a><a href="${base}/.well-known/agent-card.json">A2A Agent Card</a><a href="${base}/openapi.json">OpenAPI</a><a href="${base}/proof-key">Receipt verification key</a></nav></footer></div></div></body></html>`,
   {headers:{'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self'; style-src 'sha256-mZGWC4f/Oe3fE195UBiyGJT6tLKFWWmXYIo7EmFTw44='; base-uri 'none'; frame-ancestors 'none'"}});
 }

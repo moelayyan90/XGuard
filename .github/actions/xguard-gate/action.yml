@@ -1,0 +1,28 @@
+name: XGuard CI/CD Gatekeeper
+description: Check exact dependency releases, runtime ranges and API revisions before deploy.
+inputs:
+  team-key:
+    description: XGuard team bearer credential for an approved private project
+    required: true
+  block:
+    description: Fail the job on BLOCK. Incomplete checks always require review.
+    default: "true"
+outputs:
+  report:
+    description: Local report path. The comment payload is written next to this report.
+    value: ${{ steps.gate.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v6
+      with:
+        node-version: 24
+    - id: gate
+      shell: bash
+      env:
+        XGUARD_TEAM_KEY: ${{ inputs.team-key }}
+        XGUARD_BLOCK: ${{ inputs.block }}
+        XGUARD_PR: ${{ github.event.pull_request.number }}
+      run: |
+        test -n "$XGUARD_TEAM_KEY"
+        bash "$GITHUB_ACTION_PATH/../../../scripts/run-trust-action.sh"

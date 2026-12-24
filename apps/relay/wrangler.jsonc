@@ -6,6 +6,8 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": true,
+  // Preserve account-configured billing, team and Turnstile variables during version uploads.
+  "keep_vars": true,
   // Canonical custom domains are provisioned separately because the CI token is
   // intentionally limited to Workers Scripts. Post-deploy verification enforces
   // the apex, www redirect and API surfaces without requiring Zone Routes access.

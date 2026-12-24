@@ -1,10 +1,19 @@
-name: XGuard ATS-100 Agent Transaction Safety Gate
+name: XGuard Pre-Action Trust Gate
 description: Fail CI when an agent payment or commerce transaction sample scores below the required ATS-100 threshold.
 author: XGuard
 branding:
   icon: shield
   color: blue
 inputs:
+  mode:
+    description: Use legacy ats100 or opt in to clearance
+    default: ats100
+  team-key:
+    description: XGuard team credential for clearance
+    required: false
+  block:
+    description: Block on a negative clearance
+    default: "true"
   sample:
     description: Path to a JSON transaction sample containing target, method, headers and body.
     required: false
@@ -20,7 +29,26 @@ inputs:
 runs:
   using: composite
   steps:
+    - shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: test "$MODE" = ats100 || test "$MODE" = clearance
+    - uses: actions/setup-node@v6
+      if: inputs.mode == 'clearance'
+      with:
+        node-version: 24
+    - name: Check software clearance
+      if: inputs.mode == 'clearance'
+      shell: bash
+      env:
+        XGUARD_TEAM_KEY: ${{ inputs.team-key }}
+        XGUARD_BLOCK: ${{ inputs.block }}
+        XGUARD_PR: ${{ github.event.pull_request.number }}
+      run: |
+        test -n "$XGUARD_TEAM_KEY"
+        bash "$GITHUB_ACTION_PATH/scripts/run-trust-action.sh"
     - name: Run XGuard ATS-100 safety gate
+      if: inputs.mode == 'ats100'
       shell: bash
       env:
         XGUARD_SAMPLE: ${{ inputs.sample }}

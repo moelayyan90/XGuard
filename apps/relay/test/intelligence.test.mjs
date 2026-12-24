@@ -48,13 +48,13 @@ test('registered handlers, discovery and both transports agree',async()=>{
   const t=await (await post('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'})).json();
   const a=await (await get('/.well-known/agent-card.json')).json();
   assert.equal(c.services.length,SERVICES.length);
-  assert.equal(Object.keys(s.paths).length,SERVICES.length);
+  assert.equal(Object.keys(s.paths).filter(path=>!path.startsWith('/v2/')).length,SERVICES.length);
   assert.deepEqual(t.result.tools.map(x=>x.name),a.skills.map(x=>x.id));
   assert.equal(c.price.unit_price,'0.001');
   assert.equal((await get('/',{method:'HEAD'})).body,null);
 });
 test('strict entry fails closed before legacy routes, streams, finance, caches and private checks',async()=>{
-  const fixtures=['/changes.atom','/topics','/live/npm/react','/witness/add-checkpoint','/verify','/settle','/v1/checkout/orders','/api/paid/v1/extract','/v1/new-service','/healthz','/api/paid/v1/readiness','/admin/paid-revenue','/future-handler','/mcp'];
+  const fixtures=['/changes.atom','/topics','/live/npm/react','/witness/add-checkpoint','/verify/retired','/settle','/v1/checkout/orders','/api/paid/v1/extract','/v1/new-service','/healthz','/api/paid/v1/readiness','/admin/paid-revenue','/future-handler','/mcp'];
   for(const path of fixtures) for(const method of ['GET','HEAD','POST']) {
     let calls=0;
     const r=await intelligenceSurface(new Request(base+path,{method,headers:{authorization:'Bearer ordinary-api-key'}}),{}, {},async()=>{calls++;return new Response('private-data')});
@@ -191,6 +191,15 @@ test('release health accepts a signed identity only for the two production workf
     assert.equal(await workflowMonitor(await make(claims),publicKey),false);
   assert.equal(await workflowMonitor(await make({},'other-audience'),publicKey),false);
   assert.equal(await workflowMonitor('missing.signature',publicKey),false);
+  const {trustedScan}=await import('../src/trust/refresh.js');
+  const scan={event_name:'schedule',workflow_ref:repository+'/.github/workflows/trust-index-refresh.yml@refs/heads/main'};
+  const revision='a'.repeat(64),aud='https://api.xguardgate.com/v2/admin/index/'+revision;
+  const indexJWT=await make(scan,aud);
+  assert.equal(await trustedScan(indexJWT,revision,publicKey),true);
+  assert.equal(await trustedScan(indexJWT,'b'.repeat(64),publicKey),false);
+  assert.equal(await trustedScan(await make({},aud),revision,publicKey),false);
+  assert.equal(await trustedScan(await make({...scan,ref:'refs/heads/feature'},aud),revision,publicKey),false);
+  assert.equal(await workflowMonitor(indexJWT,publicKey),false);
 });
 
 test('a stale observation cannot authorize a current single or batch result; dated history remains available',async()=>{

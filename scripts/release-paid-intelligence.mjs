@@ -52,6 +52,7 @@ async function retry(fn,count=5) {
 }
 const evidence=async(candidate,full)=>{
   const observed=await checkProduction({candidate,tag,full});
+  run('node',['scripts/trust-smoke.mjs'],{PATH:process.env.PATH,EXPECTED_TAG:tag,...(candidate?{CANDIDATE:candidate}:{})});
   const report=run('node',['scripts/c2sp-stability-audit.mjs'],{
     ...releaseEnv,EXPECTED_XGUARD_TAG:tag,...(candidate?{CANDIDATE_WORKER_ID:candidate}:{}),
   });

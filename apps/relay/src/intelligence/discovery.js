@@ -1,8 +1,9 @@
+import {tools,skills,manifest,extendSpec} from '../trust/contracts.js';
 import { renderFrontPage } from './front-page.js';
 import { BASE, BATCH_LIMIT, SERVICES, price } from './catalog.js';
 export const ROOT = '/api/intelligence/v1';
-export const TITLE = 'XGuard Paid Intelligence';
-const NETWORK_TITLE = 'XGuard Intelligence Execution Network';
+export const TITLE = 'XGuard Pre-Action Trust Gate';
+const NETWORK_TITLE = TITLE;
 const SITE = 'https://xguardgate.com';
 export const LIVE_FACTS_GUIDE = '/guides/live-facts-x402';
 const liveFactsGuideURL = SITE + LIVE_FACTS_GUIDE;
@@ -40,7 +41,7 @@ const serviceMetadata = d => ({
   evidence, transports:['https','mcp','a2a'],
 });
 export function catalog() {
-  return { name:TITLE, product_name:NETWORK_TITLE, version:SERVICE_VERSION, premium_services:[], price:price(),
+  return { trust_gate:manifest,name:TITLE, product_name:NETWORK_TITLE, version:SERVICE_VERSION, premium_services:[], price:price(),
     services:SERVICES.map(d => ({ id:d.route, name:d.name, description:d.description, method:'POST', endpoint:BASE+'/'+d.route,
       input_schema:d.schema, example:d.example, output_schema:resultEnvelope, ...serviceMetadata(d) })),
     payment:{ protocol:'x402 v2 exact', network:'eip155:8453', asset:'USDC', first_request:'POST the input. Preserve Idempotency-Key and X-XGuard-Quote from HTTP 402.', retry:'Sign the exact requirements and retry the identical operation with Payment-Signature. Recover a pending result with the original quote.', recovery:BASE+'/results/{payment_identifier}', public_key:BASE+'/proof-key' },
@@ -51,7 +52,7 @@ export function catalog() {
 }
 export function connections() {
   const name = 'xguard-intelligence';
-  return { mcp:MCP, a2a_agent_card:BASE+'/.well-known/agent-card.json', openapi:BASE+'/openapi.json',
+  return { trust_gate:manifest,mcp:MCP, a2a_agent_card:BASE+'/.well-known/agent-card.json', openapi:BASE+'/openapi.json',
     codex:'codex mcp add '+name+' --url '+MCP,
     claude_code:'claude mcp add --transport http '+name+' '+MCP,
     gemini_cli:'gemini mcp add --transport http '+name+' '+MCP,
@@ -73,21 +74,21 @@ export function openApi() {
     '415':{description:'Expected JSON content.'},
     '503':{description:'Unavailable or settlement pending. Use the original recovery credentials.'},
   };
-  return { openapi:'3.1.0', info:{title:TITLE,version:SERVICE_VERSION}, servers:[{url:BASE}], paths:Object.fromEntries(SERVICES.map(d => ['/'+d.route,{post:{operationId:d.id.replaceAll('-','_'),summary:d.name,description:d.description,parameters:[
+  return extendSpec({ openapi:'3.1.0', info:{title:TITLE,version:SERVICE_VERSION}, servers:[{url:BASE}], paths:Object.fromEntries(SERVICES.map(d => ['/'+d.route,{post:{operationId:d.id.replaceAll('-','_'),summary:d.name,description:d.description,parameters:[
     {in:'header',name:'Idempotency-Key',schema:{type:'string',minLength:8,maxLength:128}},{in:'header',name:'Payment-Signature',schema:{type:'string'}},{in:'header',name:'X-XGuard-Quote',schema:{type:'string'}},
     {in:'header',name:'X-XGuard-Prepaid-Order',description:'Funded pack order ID, used with its private checkout token and Idempotency-Key.',schema:{type:'string'}},
     {in:'header',name:'X-XGuard-Checkout-Token',description:'Private prepaid credential. Keep it out of URLs and logs.',schema:{type:'string'}}],
-    requestBody:{required:true,content:{'application/json':{schema:d.schema,example:d.example}}},responses,'x-x402':price(),'x-xguard-service':serviceMetadata(d)}}])) };
+    requestBody:{required:true,content:{'application/json':{schema:d.schema,example:d.example}}},responses,'x-x402':price(),'x-xguard-service':serviceMetadata(d)}}])) });
 }
 export function card() {
-  return { name:TITLE, description:'Evidence-backed technical decisions, priced per successful operation.', version:'1.0.0',
+  return { name:'XGuard Pre-Action Trust Gate', description:'Signed pre-action decisions for autonomous commerce and software delivery. Evidence-backed intelligence priced per successful operation.', version:'1.0.0',
     provider:{organization:'XGuard',url:'https://xguardgate.com'}, documentationUrl:BASE+'/catalog', supportedInterfaces:[{url:A2A,protocolBinding:'JSONRPC',protocolVersion:'1.0'}],
-    capabilities:{streaming:false,pushNotifications:false,extendedAgentCard:false}, defaultInputModes:['application/json'],defaultOutputModes:['application/json'],
-    skills:SERVICES.map(d => ({id:toolName(d),name:d.name,description:d.description,tags:['paid','x402'],inputModes:['application/json'],outputModes:['application/json']})) };
+    capabilities:{extensions:[{uri:"https://xguardgate.com/clearance",required:false,params:manifest}],streaming:false,pushNotifications:false,extendedAgentCard:false}, defaultInputModes:['application/json'],defaultOutputModes:['application/json'],
+    skills:SERVICES.map(d => ({id:toolName(d),name:d.name,description:d.description,tags:['paid','x402'],inputModes:['application/json'],outputModes:['application/json']})).concat(skills) };
 }
 export function toolsList() {
   return {tools:SERVICES.map(d => ({ name:toolName(d),title:d.name,description:d.description + ' USD 0.001 per atomic result.',inputSchema:{type:'object',...d.schema},
-    annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true},_meta:{'xguard/payment':price(),'xguard/service':serviceMetadata(d)} }))};
+    annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true},_meta:{'xguard/payment':price(),'xguard/service':serviceMetadata(d)} })).concat(tools)};
 }
 const styles = `
 :root{font:16px/1.55 system-ui,sans-serif;color:#172522;background:#f6f8f6}
@@ -118,6 +119,7 @@ export function liveFactsGuide() {
 <meta name="description" content="A working HTTP 402 price-check example for npm package facts, with an MCP setup and payment instructions. No payment is made in the example."><link rel="canonical" href="${liveFactsGuideURL}"><style>${styles}</style></head>
 <body><header><a class="brand" href="${SITE}/">XGuard</a><nav aria-label="Primary"><a href="${SITE}/#services">Services</a><a href="${BASE}/install">Agent setup</a></nav></header>
 <main><article><h1>${title}</h1><p>Live Facts gives an agent a recorded primary-source observation, with its verification time, age and confidence. It is not a promise of a new registry fetch on every call.</p>
+<h2>Pre-action clearance</h2><p>From the <a href="https://github.com/moelayyan90/XGuard/tree/e723af8ea0828ae0766803d66d17ff711d818364/packages/xguard-mcp-guard">staged guard package</a>, wrap an action with a configured team key. Only a signed ALLOW runs the callback.</p><pre>await guard({action:"read",target:"xguard"}, runTool)</pre><p><a href="/clearance">Try an unsigned fee check</a> · <a href="/verify">Verify a receipt</a></p>
 <h2>1. Check the price without paying</h2><p>Run the unsigned command below. It requests payment terms only and neither settles a payment nor returns the paid result.</p>
 <pre>${escape(preview)}</pre>
 <h2>2. Authorize a result only if you want it</h2><p>Live Facts costs $0.001 per successful operation. Use an x402 v2 buyer for USDC on Base. Keep the returned Idempotency-Key and X-XGuard-Quote and send the same request body on retry with the supported payment headers. Configure a budget first. For the complete contract, read the <a href="${BASE}/openapi.json">OpenAPI document</a>.</p>

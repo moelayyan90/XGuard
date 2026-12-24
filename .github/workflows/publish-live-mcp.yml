@@ -1,11 +1,11 @@
 name: Publish XGuard Live to MCP Registry
 
 on:
-  workflow_run:
-    workflows: ["Deploy XGuard Live"]
-    branches: [main]
-    types: [completed]
   workflow_dispatch:
+    inputs:
+      approved_manifest_sha256:
+        required: true
+        description: Reviewed SHA-256 of server.json to publish
 
 permissions:
   contents: read
@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   publish:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 7
     steps:
@@ -26,9 +26,12 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
       - name: Verify live release and publish the existing listing
+        env:
+          APPROVED_SHA: ${{ inputs.approved_manifest_sha256 }}
         shell: bash
         run: |
           set -euo pipefail
+          test "$(sha256sum server.json | cut -d' ' -f1)" = "$APPROVED_SHA"
           curl --fail --silent --show-error --max-time 20 \
             --user-agent 'XGuardLive-smoke/6.0 (operational; not monetizable)' \
             https://xguardgate.com/server.json -o "$RUNNER_TEMP/live-server.json"

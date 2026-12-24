@@ -1,0 +1,42 @@
+name: Stage reviewed XGuard packages
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_commit:
+        description: Full commit SHA approved for packaging only
+        required: true
+permissions:
+  contents: read
+jobs:
+  pack:
+    if: inputs.reviewed_commit == github.sha
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: |
+          mkdir -p release
+          for pkg in packages/xguard-gate packages/xguard-mcp-guard; do
+            npm ci --prefix "$pkg"
+            npm test --prefix "$pkg"
+            npm pack "./$pkg" --pack-destination release
+          done
+          python -m pip install -r scripts/trust-qa.txt
+          (cd packages/xguard-mcp-guard-py && python -m unittest discover && python -m build)
+          cp packages/xguard-mcp-guard-py/dist/* release/
+          git archive --format=zip -o release/gatekeeper.zip HEAD action.yml .github/actions/xguard-gate scripts/run-trust-action.sh scripts/trust-comment.mjs packages/xguard-gate packages/xguard-mcp-guard
+          cp server.json release/
+          (cd release && sha256sum * > ../CHECKSUMS)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: approved-packages
+          path: |
+            release/
+            CHECKSUMS

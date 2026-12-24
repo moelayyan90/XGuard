@@ -1,3 +1,5 @@
+import {routeTrust,rpcTrust,llms,sitePaths} from '../trust/routes.js';
+import {manifest} from '../trust/contracts.js';
 import { frontPageIllustration } from './front-page-illustrations.js';
 import { registryManifest, mcpServerCard } from '../live/integrations.ts';
 import { releaseHealth } from './release-health.js';
@@ -25,7 +27,7 @@ const discoveryPaths = new Set(['/api/paid/v1','/api/paid/v1/catalog','/v1/check
 const isHost = h => ['xguardgate.com','www.xguardgate.com','api.xguardgate.com'].includes(h);
 const id = () => 'xgr_' + crypto.randomUUID().replaceAll('-','');
 function paymentDiscovery(env, origin) {
-  const result = {x402Version:2,service_role:'resource_server',pricing:price(),services:BASE+'/catalog'};
+  const result = {trust_gate:manifest,x402Version:2,service_role:'resource_server',pricing:price(),services:BASE+'/catalog'};
   // Index only the same-origin, fixed-price canonical routes. In particular,
   // a batch is not a fixed-price SKU and must not be listed as one.
   if (origin !== new URL(BASE).origin || deployment.payment_state_write_version < 7) return result;
@@ -62,9 +64,17 @@ function discoveryPrice(env, def) {
 }
 function final(request,res,env) {
   const h = new Headers(res.headers);
+  if(env.XGUARD_READ_ONLY_STAGE==='1')h.set('x-robots-tag','noindex, nofollow');
   h.set('cache-control','private, no-store'); h.set('cdn-cache-control','no-store'); h.set('cloudflare-cdn-cache-control','no-store');
+  h.set('strict-transport-security','max-age=31536000');
+  h.set('permissions-policy','camera=(), microphone=(), geolocation=(), payment=(self)');
+  const pathname=new URL(request.url).pathname;
+  const cacheable=/^\/(trust-index(\.json|\/[a-z0-9-]+)?|badge\/[a-z0-9-]+\.(svg|json)|llms(-full)?\.txt|(api\/intelligence\/v1\/)?proof-key|\.well-known\/xguard-proof-key\.json)$/;
+  if(res.ok && isRead(request) && cacheable.test(pathname)&& !['authorization','cookie','x-xguard-checkout-token','x-xguard-prepaid-order','x-xguard-quote','payment-signature'].some(k=>request.headers.has(k))){
+    h.set('cache-control','public, max-age=60');h.set('cdn-cache-control','public, max-age=120');h.set('cloudflare-cdn-cache-control','public, max-age=120');
+  }
   h.set('access-control-allow-origin','*'); h.set('access-control-allow-methods','GET, HEAD, POST, OPTIONS');
-  h.set('access-control-allow-headers','Content-Type, Accept, Idempotency-Key, Payment-Signature, Authorization, X-XGuard-Credit, X-XGuard-Checkout-Token, X-XGuard-Prepaid-Order, X-XGuard-Quote, MCP-Protocol-Version, A2A-Version');
+  h.set('access-control-allow-headers','Content-Type, Accept, X-Guard-Client, Idempotency-Key, Payment-Signature, Authorization, X-XGuard-Credit, X-XGuard-Checkout-Token, X-XGuard-Prepaid-Order, X-XGuard-Quote, MCP-Protocol-Version, A2A-Version');
   h.set('access-control-expose-headers','Payment-Required, Payment-Response, X-XGuard-Quote, X-XGuard-Payment-Identifier, Idempotency-Key, X-XGuard-Worker-Version-Tag, X-XGuard-Intelligence-Writer');
   h.set('x-content-type-options','nosniff'); h.set('referrer-policy','no-referrer');
   if (env.CF_VERSION_METADATA?.tag) h.set('x-xguard-worker-version-tag',env.CF_VERSION_METADATA.tag);
@@ -98,7 +108,7 @@ async function purchase(req,env,def,query,transport,providedKey) {
   if (req.headers.has('x-xguard-credit')) return error('use_original_receipt_recovery',400);
   const headers = new Headers(req.headers);
   if (key) headers.set('idempotency-key',key);
-  const financialRequest = new Request(BASE+'/'+def.route,{method:'POST',headers});
+  const financialRequest = new Request(def.resource || BASE+'/'+def.route,{method:'POST',headers});
   const result = await handlePaidWebFetch(financialRequest,env,id(),{},false,transport,input,{useQuoteKey});
   const responseHeaders = new Headers(result.headers);
   if (key) responseHeaders.set('idempotency-key',key);
@@ -137,8 +147,13 @@ async function protocol(req,env,kind) {
   }
   if (name === 'xguard.fact.get') { name='xguard.facts'; args = {fact:args?.factId || args?.fact}; }
   const d = typeof name === 'string' && name.startsWith('xguard.') && routeFor(name.slice(7).replaceAll('_','-'));
-  if (!d) return rpcError(rid,-32602,'Unsupported paid tool');
-  const r = await purchase(req,env,d,args,kind === 'mcp' ? 'intelligence-mcp':'intelligence-a2a',key);
+  let extra;
+  if(!d) {
+    try { extra=await rpcTrust(name,args,req,env,purchase); }
+    catch(e){return rpcError(rid,e.status===400?-32602:-32000,e.status===400?'Invalid trust tool input':'Trust tool unavailable',e.status||503);}
+  }
+  if (!d && !extra) return rpcError(rid,-32602,'Unsupported paid tool');
+  const r = extra || await purchase(req,env,d,args,kind === 'mcp' ? 'intelligence-mcp':'intelligence-a2a',key);
   const payload = await r.json(), h = new Headers(r.headers);
   const result = kind === 'mcp' ? {content:[{type:'text',text:JSON.stringify(payload)}],structuredContent:payload} : {message:{messageId:crypto.randomUUID(),role:'ROLE_AGENT',parts:[{data:payload}]}};
   const envelope = r.ok ? {jsonrpc:'2.0',id:rid,result:wire(result)} : {jsonrpc:'2.0',id:rid,error:{code:r.status===402?-32042:-32000,message:r.status===402?'Payment required':'Operation unavailable',data:payload}};
@@ -152,6 +167,8 @@ async function dispatch(req,env,ctx,legacy) {
     return Response.redirect(url.href,308);
   }
   if (req.method === 'OPTIONS') return new Response(null,{status:204});
+  const trust=await routeTrust(req,env,purchase,read);
+  if(trust)return trust;
   if (isRead(req) && (path === '/open-verifier' || path.startsWith('/open-verifier/'))) return Response.redirect('https://xguardgate.com/',308);
   if (isRead(req) && path === '/checkout') {
     if (url.hostname !== 'xguardgate.com') return Response.redirect('https://xguardgate.com/checkout' + url.search,308);
@@ -186,10 +203,10 @@ async function dispatch(req,env,ctx,legacy) {
     if (at === '/server.json') return json(registryManifest);
     if (path === '/mcp/server-card') return json(mcpServerCard);
     if (at === '/.well-known/x402') return json(paymentDiscovery(env,url.origin));
-    if (at === '/supported') return json({x402Version:2,service_role:'resource_server',pricing:price(),services:BASE+'/catalog'});
+    if (at === '/supported') return json({trust_gate:manifest,x402Version:2,service_role:'resource_server',pricing:price(),services:BASE+'/catalog'});
     if (at === '/proof-key' || path === '/api/paid/v1/proof-key' || path === '/.well-known/xguard-proof-key.json') return json(await livePaidProofKey(env));
-    if (path === '/llms.txt' || path === '/robots.txt') return new Response(path === '/robots.txt' ? 'User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: https://xguardgate.com/sitemap.xml\n' : TITLE+'\n'+BASE+'/catalog\n'+MCP+'\n'+A2A+'\n', {headers:{'content-type':'text/plain; charset=utf-8'}});
-    if (path === '/sitemap.xml') return new Response('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['https://xguardgate.com/','https://xguardgate.com'+LIVE_FACTS_GUIDE,'https://xguardgate.com/checkout',BASE+'/catalog',BASE+'/openapi.json'].map(s=>'<url><loc>'+s+'</loc></url>').join('')+'</urlset>',{headers:{'content-type':'application/xml'}});
+    if (path === '/llms.txt' || path === '/llms-full.txt' || path === '/robots.txt') return new Response(path === '/robots.txt' ? 'User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: https://xguardgate.com/sitemap.xml\n' : llms(path==='/llms-full.txt')+TITLE+'\n'+BASE+'/catalog\n'+MCP+'\n'+A2A+'\n', {headers:{'content-type':'text/plain; charset=utf-8'}});
+    if (path === '/sitemap.xml') return new Response('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['https://xguardgate.com/','https://xguardgate.com'+LIVE_FACTS_GUIDE,'https://xguardgate.com/checkout',BASE+'/catalog',BASE+'/openapi.json',...sitePaths()].map(s=>'<url><loc>'+s+'</loc></url>').join('')+'</urlset>',{headers:{'content-type':'application/xml'}});
     const ownership=glamaOwnershipFetch(req,env); if (ownership) return ownership;
     const paidResult=path.match(/^\/(?:api\/(?:intelligence|paid)\/v1|v1(?:\/marketplace)?)\/results\/(pay_[a-zA-Z0-9_-]{1,120})$/);
     if (paidResult) return recoverOutcome(env,paidResult[1],req.headers.get('x-xguard-quote') || '',id());
@@ -278,8 +295,21 @@ async function dispatch(req,env,ctx,legacy) {
   return error('route_not_found',404);
 }
 export async function intelligenceSurface(req,env,ctx,legacy) {
+  const url=new URL(req.url);
+  const useCache=typeof caches!=='undefined' && ctx?.waitUntil && env.CF_VERSION_METADATA?.id && !url.search &&
+    req.method==='GET' && isHost(url.hostname) && url.protocol==='https:' && !url.hostname.startsWith('www.') &&
+    /^\/(trust-index(\.json|\/[a-z0-9-]+)?|badge\/[a-z0-9-]+\.(svg|json)|llms(-full)?\.txt|(api\/intelligence\/v1\/)?proof-key|\.well-known\/xguard-proof-key\.json)$/.test(url.pathname) &&
+    !['authorization','cookie','x-xguard-checkout-token','x-xguard-prepaid-order','x-xguard-quote','payment-signature','cloudflare-workers-version-overrides'].some(k=>req.headers.has(k)) &&
+    !req.headers.get('cache-control')?.includes('no-cache');
+  const cacheKey=useCache?new Request(req.url+'?xg_release='+env.CF_VERSION_METADATA.id):null;
+  if(cacheKey){
+    const cached=await caches.default.match(cacheKey).catch(()=>null);
+    if(cached)return cached;
+  }
   let response;
   try { response = await dispatch(req,env,ctx,legacy); }
   catch (e) { response = error(e.status === 413 || e.status === 415 || e.status === 400 ? e.message : 'intelligence_unavailable',e.status || 503); }
-  return final(req,response,env);
+  const result=final(req,response,env);
+  if(cacheKey&&result.ok&&result.headers.get('cache-control')?.startsWith('public'))ctx.waitUntil(caches.default.put(cacheKey,result.clone()).catch(()=>{}));
+  return result;
 }
