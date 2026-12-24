@@ -1,3 +1,4 @@
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { fail, boundedJson } from '../compute/common.js';
 import { equalSecret } from '../live/security.ts';
 import { digest, verifyObservation } from './evidence.js';
@@ -6,13 +7,47 @@ import { rowFor, sources } from './index.js';
 
 // The import credential is isolated from billing and owner access. A scan can
 // update known public fields only. An import never writes an owner approval.
+const issuer = 'https://token.actions.githubusercontent.com';
+const indexKeys = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks'), { timeoutDuration: 4500 });
+export async function trustedScan(token, revision, resolver = indexKeys) {
+  if (!token || token.length > 12000 || token.split('.').length !== 3 || !/^[a-f0-9]{64}$/.test(revision))
+    return false;
+  try {
+    const { payload: p } = await jwtVerify(token, resolver, {
+      issuer,
+      audience: 'https://api.xguardgate.com/v2/admin/index/' + revision,
+      algorithms: ['RS256'],
+      maxTokenAge: '10 minutes',
+      requiredClaims: [
+        'iat',
+        'exp',
+        'sub',
+        'repository_id',
+        'repository_owner_id',
+        'workflow_ref',
+        'ref',
+        'event_name',
+      ],
+    });
+    return (
+      p.repository_id === '1334264385' &&
+      p.repository_owner_id === '306228198' &&
+      p.repository === 'moelayyan90/XGuard' &&
+      p.ref === 'refs/heads/main' &&
+      p.workflow_ref === 'moelayyan90/XGuard/.github/workflows/trust-index-refresh.yml@refs/heads/main' &&
+      ['workflow_dispatch', 'schedule'].includes(p.event_name)
+    );
+  } catch {
+    return false;
+  }
+}
 export async function refresh(req, env) {
-  const secret = env.XGUARD_INDEX_TOKEN;
-  if (
-    !secret ||
-    secret.length < 32 ||
-    !(await equalSecret(req.headers.get('authorization'), 'Bearer ' + secret))
-  )
+  const auth = req.headers.get('authorization'),
+    secret = env.XGUARD_INDEX_TOKEN;
+  const token = auth?.match(/^Bearer (.+)$/)?.[1];
+  const supplied = req.headers.get('x-xguard-index-revision');
+  const manual = secret && secret.length >= 32 && (await equalSecret(auth, 'Bearer ' + secret));
+  if (!manual && (!supplied || !(await trustedScan(token, supplied))))
     throw fail('index_credential_required', 403);
   const { jwk, rows } = await boundedJson(req, 1024 * 1024);
   if (
@@ -72,6 +107,7 @@ export async function refresh(req, env) {
     timestamps.push(time);
   }
   const revision = await digest({ jwk, rows });
+  if (!manual && revision !== supplied) throw fail('snapshot_identity_mismatch', 403);
   const result = await store(env, 'publish', 'index:active', {
     jwk,
     rows,

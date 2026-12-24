@@ -6,6 +6,7 @@ import { slugPattern } from '../apps/relay/src/trust/terms.js';
 const dir = process.env.XGUARD_SCAN_DIR || 'outreach-queue';
 const snapshot = process.env.XGUARD_SNAPSHOT || 'apps/relay/src/trust/observations.json';
 const { jwk, rows } = JSON.parse(readFileSync(snapshot));
+const revision = await digest({ jwk, rows });
 const selected = process.argv[2];
 const read = selected ? readFileSync(selected, 'utf8').trim() : '';
 const slugs = selected
@@ -21,7 +22,10 @@ for (const slug of new Set(slugs)) {
   const row = rows.find((x) => x.slug === slug);
   if (!row || !slugPattern.test(slug) || !(await verifyObservation(row, jwk)))
     throw Error('Unknown target or invalid observation');
-  const { html, markdown, evidence, claim } = brief(row);
+  const { html, markdown, evidence, claim } = brief(
+    row,
+    'https://xguardgate.com/v2/evidence/' + slug + '?revision=' + revision,
+  );
   const { utc, source, hash } = row.citations[0];
   const facts = Object.entries(row.facts)
     .map(([k, v]) => human(k) + ' = ' + v)

@@ -1,6 +1,6 @@
 import snapshot from './observations.json' with { type: 'json' };
 import { site } from './terms.js';
-import { verifyObservation } from './evidence.js';
+import { verifyObservation, digest } from './evidence.js';
 import { store } from './state.js';
 export const sources = snapshot.rows;
 const bySlug = new Map(sources.map((r) => [r.slug, r]));
@@ -10,7 +10,14 @@ const validated = new Map();
 const origin = new WeakMap();
 export const observed = (s) => origin.get(s);
 export async function current(env, revision) {
-  if (!env?.XGUARD_INDEX_TOKEN || !env.PAID_GATEWAY) return snapshot;
+  if (!snapshot.revision) snapshot.revision = await digest({ jwk: snapshot.jwk, rows: snapshot.rows });
+  if (revision === snapshot.revision) return snapshot;
+  if (
+    !env?.PAID_GATEWAY ||
+    (!env.XGUARD_INDEX_TOKEN && !env.CF_VERSION_METADATA?.id) ||
+    env.XGUARD_READ_ONLY_STAGE === '1'
+  )
+    return revision ? null : snapshot;
   const saved = await store(env, 'snapshot', 'index:active', undefined, { revision });
   if (revision && !saved) return null;
   return saved ?? snapshot;

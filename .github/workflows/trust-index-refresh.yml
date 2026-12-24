@@ -2,7 +2,7 @@ name: Trust Index evidence refresh
 on:
   workflow_dispatch:
   schedule:
-    - cron: "19 3 * * *"
+    - cron: "19 * * * *"
 permissions:
   contents: read
 concurrency:
@@ -22,7 +22,11 @@ jobs:
       - run: npm ci --prefix apps/relay --no-audit --no-fund
       - uses: actions/cache@v5
         with:
-          path: outreach-queue/history
+          path: |
+            outreach-queue/history/last-good.json
+            outreach-queue/history/petstore.json
+            outreach-queue/history/stripe-api.json
+            outreach-queue/history/xguard-api.json
           key: trust-history-${{ github.run_id }}
           restore-keys: trust-history-
       - run: node scripts/scan-trust-index.mjs
@@ -33,11 +37,6 @@ jobs:
           node scripts/trust-alerts.mjs
         env:
           XGUARD_SUBSCRIPTIONS: ${{ vars.XGUARD_SUBSCRIPTIONS }}
-      - name: Import only a complete signed revision on main
-        if: github.ref == 'refs/heads/main'
-        env:
-          XGUARD_INDEX_TOKEN: ${{ secrets.XGUARD_INDEX_TOKEN }}
-        run: node scripts/sync-trust-index.mjs
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -47,3 +46,24 @@ jobs:
             outreach-queue/changes.json
             outreach-queue/alert.json
           retention-days: 7
+  import:
+    needs: capture
+    if: github.repository == 'moelayyan90/XGuard' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v7
+        with:
+          name: trust-evidence-review
+          path: outreach-queue
+      - name: Apply this revision using short-lived repository identity
+        run: node scripts/sync-trust-index.mjs

@@ -191,6 +191,15 @@ test('release health accepts a signed identity only for the two production workf
     assert.equal(await workflowMonitor(await make(claims),publicKey),false);
   assert.equal(await workflowMonitor(await make({},'other-audience'),publicKey),false);
   assert.equal(await workflowMonitor('missing.signature',publicKey),false);
+  const {trustedScan}=await import('../src/trust/refresh.js');
+  const scan={event_name:'schedule',workflow_ref:repository+'/.github/workflows/trust-index-refresh.yml@refs/heads/main'};
+  const revision='a'.repeat(64),aud='https://api.xguardgate.com/v2/admin/index/'+revision;
+  const indexJWT=await make(scan,aud);
+  assert.equal(await trustedScan(indexJWT,revision,publicKey),true);
+  assert.equal(await trustedScan(indexJWT,'b'.repeat(64),publicKey),false);
+  assert.equal(await trustedScan(await make({},aud),revision,publicKey),false);
+  assert.equal(await trustedScan(await make({...scan,ref:'refs/heads/feature'},aud),revision,publicKey),false);
+  assert.equal(await workflowMonitor(indexJWT,publicKey),false);
 });
 
 test('a stale observation cannot authorize a current single or batch result; dated history remains available',async()=>{
