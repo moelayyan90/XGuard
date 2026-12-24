@@ -102,7 +102,7 @@ Each scan generates an ephemeral ES256 key. Trust the snapshot only through the 
 
 ## Promotion and rollback
 
-Deploy only after CI, CodeQL, the isolated staging run and independent smoke tests pass on the reviewed source. The staging Worker has its own two SQLite namespaces and has no settlement binding, cron, PayPal credentials or live intake. Staging therefore expects prepaid ready=false and rejects submissions. The live checkout must report ready=true. Use `node scripts/trust-smoke.mjs --legacy` before the first v2 rollout. Run `node scripts/trust-smoke.mjs` on production after promotion.
+Deploy only after CI, CodeQL, the isolated staging run and independent smoke tests pass on the reviewed source. The staging Worker has its own two SQLite namespaces and has no settlement binding, cron, PayPal credentials or live intake. Staging therefore expects prepaid ready=false and rejects submissions. The live checkout must report ready=true. Use `node scripts/trust-smoke.mjs --legacy` before the first v2 rollout. Run `node scripts/trust-smoke.mjs` on production after promotion. Use `node scripts/verify-index-receipts.mjs` to verify all public observation signatures against a single Worker version and the public key fetched from that deployment.
 
 The existing main workflow uses `scripts/release-paid-intelligence.mjs`. It captures the active Worker ID before deployment, checks migrations, tests the candidate at 0%, moves to 5% and then to 100% with repeat probes. Failure restores the captured control if the active versions still belong to that release. Stop if a concurrent rollout changes the control. [Cloudflare deployment guide](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)
 

@@ -81,7 +81,14 @@ try {
         await delay(10000);
       }
     }
+    execFileSync(process.execPath, ['scripts/verify-index-receipts.mjs'], {
+      env: { PATH: process.env.PATH, EXPECTED_TAG: tag, XGUARD_PREVIEW_URL: origin },
+      stdio: 'inherit',
+    });
+    assert.match(before[0].version_id, /^[a-f0-9-]{36}$/);
+    wr(prod, 'versions', 'deploy', before[0].version_id + '@100', '--yes', '--dry-run');
     assert.deepEqual(current(), before);
+    console.log('Authenticated rollback rehearsal passed without changing production', before[0].version_id);
   }
 } catch (e) {
   if (e.status) {
