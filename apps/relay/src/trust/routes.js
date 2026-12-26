@@ -111,6 +111,13 @@ export async function routeTrust(req, env, purchase, read) {
       return json({
         methodology,
         scope: 'Signed preview observations',
+        storage:
+          view.storage ??
+          (env.XGUARD_READ_ONLY_STAGE === '1' ||
+          !env.PAID_GATEWAY ||
+          (!env.XGUARD_INDEX_TOKEN && !env.CF_VERSION_METADATA?.id)
+            ? 'isolated'
+            : 'connected'),
         jwk: view.jwk,
         revision: view.revision,
         previous: view.previous,

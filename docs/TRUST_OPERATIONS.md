@@ -106,6 +106,8 @@ Deploy only after CI, CodeQL, the isolated staging run and independent smoke tes
 
 The existing main workflow uses `scripts/release-paid-intelligence.mjs`. It captures the active Worker ID before deployment, checks migrations, tests the candidate at 0%, moves to 5% and then to 100% with repeat probes. Failure restores the captured control if the active versions still belong to that release. Stop if a concurrent rollout changes the control. [Cloudflare deployment guide](https://developers.cloudflare.com/workers/configuration/versions-and-deployments/rollbacks/)
 
+[Cloudflare assigns a version to each Durable Object](https://developers.cloudflare.com/workers/versions-and-deployments/gradual-deployments/with-durable-objects/) during a gradual rollout. When a new Worker receives the prior object's exact unknown-route response on the active snapshot read, it displays the signed release records with no owner seals. The candidate smoke checks every bundled score and timestamp. The page does not substitute any data for a storage outage, historical lookup or write. Submissions that cannot be stored fail closed. At full deployment the smoke test requires `storage: connected` in the public index. A legacy reader at full rollout fails the release check.
+
 For this first release only, the verified control is `676c697d-94f2-451d-a073-620a743a3256` on `e166d7965548d7610015b42175ab5df0bf010a1d`. Reconfirm before using. From the root with a trusted operator environment, restore the Worker with one command.
 
 ```sh
