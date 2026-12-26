@@ -1,0 +1,109 @@
+name: Activate reviewed XGuard distribution
+on:
+  push:
+    branches: [ops/xguard-activation-20261226]
+    paths: [.github/workflows/activate-xguard.yml]
+permissions: {}
+concurrency:
+  group: xguard-distribution-588b4067ae61
+  cancel-in-progress: false
+env:
+  RELEASE_SHA: 588b4067ae610dd13a38f941f6a8b17d6921923d
+  RELEASE_MANIFEST: 3693d7b0ae2d85fc14114a5567879c2ad298532669a74071f379c3feecd544e5
+jobs:
+  authorize:
+    if: github.repository == 'moelayyan90/XGuard' && github.actor == 'moelayyan90' && github.event.before == '588b4067ae610dd13a38f941f6a8b17d6921923d'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require the reviewed live commit, successful deployment and unchanged manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$RELEASE_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?head_sha=$RELEASE_SHA&status=success" | jq -e '.total_count > 0'
+          gh api "repos/$GITHUB_REPOSITORY/contents/server.json?ref=$RELEASE_SHA" --jq .content | base64 -d > server.json
+          echo "$RELEASE_MANIFEST  server.json" | sha256sum --check
+          curl -fsSL --max-time 15 https://xguardgate.com/server.json -o live.json
+          diff -u <(jq -S . server.json) <(jq -S . live.json)
+  release:
+    needs: authorize
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Start the existing main-branch release gates with the approved manifest and commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$RELEASE_SHA"
+          gh workflow run publish-live-mcp.yml --ref main -f approved_manifest_sha256="$RELEASE_MANIFEST"
+          gh workflow run release.yml --ref main -f reviewed_commit="$RELEASE_SHA"
+  metadata:
+    needs: authorize
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Synchronize approved topics only with repository administration access
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.permissions.admin')" != true ]]; then
+            echo "::warning::Repository administration unavailable. No description or topic changes."
+            exit 0
+          fi
+          gh repo edit moelayyan90/XGuard --description 'Pre-action checks and signed decision receipts for AI agents, software releases and autonomous commerce.' --homepage https://xguardgate.com --add-topic ai-agents,mcp,x402,a2a,agent-security,openapi,osv,trust-index,usdc,base,cloudflare-workers,devops
+  compare:
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify isolated Turnstile settings and module parity without deploying
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import {isDeepStrictEqual as equal} from 'node:util'
+          import {createHash} from 'node:crypto'
+          const base='https://api.cloudflare.com/client/v4/accounts/'+process.env.CLOUDFLARE_ACCOUNT_ID+'/workers/'
+          const token=process.env.CLOUDFLARE_API_TOKEN.trim().replace(/^Bearer\s+/i,'').replace(/^"|"$/g,'')
+          const api=async path=>{
+            const r=await fetch(base+path,{headers:{authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(30000)})
+            assert(r.ok,'Provider status '+r.status)
+            const j=await r.json()
+            assert(j.success)
+            return j.result
+          }
+          const script='scripts/xguard-mainnet/'
+          const deployments=await api(script+'deployments')
+          const before='6aeaf0d6-a9a7-479d-bfc0-ffb4de65a086'
+          const active=deployments.deployments[0].versions
+          assert(active.length===1 && active[0].version_id===before && active[0].percentage===100)
+          const listed=(await api(script+'versions')).items
+          const after=listed[0].id
+          assert(/^6851599a-[0-9a-f-]{27}$/.test(after))
+          console.log('Staged version',after)
+          const a=await api(script+'versions/'+before), b=await api(script+'versions/'+after)
+          const old=a.resources.bindings, next=b.resources.bindings
+          const extras=next.filter(x=>!old.some(y=>y.name===x.name))
+          assert(extras.length===2 && extras.some(x=>x.name==='TURNSTILE_SITE_KEY' && ['plain_text','secret_text'].includes(x.type)) && extras.some(x=>x.name==='TURNSTILE_SECRET' && x.type==='secret_text'))
+          console.log('Binding count',old.length,next.length,'Encrypted field confirmed. Site field type',extras.find(x=>x.name==='TURNSTILE_SITE_KEY').type)
+          assert(old.every(x=>next.some(y=>equal(x,y))),'Previous bindings changed')
+          const worker=(await api('workers?per_page=100')).find(x=>x.name==='xguard-mainnet')
+          assert(worker?.id)
+          const details=id=>api('workers/'+worker.id+'/versions/'+id+'?include=modules')
+          const left=await details(before),right=await details(after)
+          const identity=v=>v.modules.map(m=>m.name+':'+m.content_type+':'+createHash('sha256').update(Buffer.from(m.content_base64,'base64')).digest('hex')).sort()
+          assert(left.modules.length && equal(identity(left),identity(right)) && equal(left.compatibility_flags,right.compatibility_flags) && left.compatibility_date===right.compatibility_date)
+          console.log('Confirmed identical runtime modules and prior bindings, no deployment.')
+          NODE
