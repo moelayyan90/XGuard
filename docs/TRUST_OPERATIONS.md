@@ -100,6 +100,10 @@ Inspect `changes.json`, `observations.json` and `alert.json` in the private outp
 
 Each scan generates an ephemeral ES256 key. Trust the snapshot only through the reviewed release or authenticated import. A complete successful revision can be read via `/v2/evidence/{slug}?revision={sha256}`. The API signs the observation digest using the environment's ProofAuthority. A scan signature alone is a separate provenance layer. A partial import, invalid signature or older revision cannot replace the active index.
 
+## HTML integrity at the edge
+
+The live HTML surface sets `no-transform` alongside the existing private or public cache policy. Cloudflare [documents the effect on automatic beacon injection](https://developers.cloudflare.com/web-analytics/faq/). The monitored pages keep their strict script policy. Do not add third-party analytics to checkout, claims or receipt handling. Use the existing Worker metrics and payment reconciliation for operations. The live smoke test checks for both the directive and the absence of an injected beacon.
+
 ## Promotion and rollback
 
 Deploy only after CI, CodeQL, the isolated staging run and independent smoke tests pass on the reviewed source. The staging Worker has its own two SQLite namespaces and has no settlement binding, cron, PayPal credentials or live intake. Staging therefore expects prepaid ready=false and rejects submissions. The live checkout must report ready=true. Use `node scripts/trust-smoke.mjs --legacy` before the first v2 rollout. Run `node scripts/trust-smoke.mjs` on production after promotion. Use `node scripts/verify-index-receipts.mjs` to verify all public observation signatures against a single Worker version and the public key fetched from that deployment.

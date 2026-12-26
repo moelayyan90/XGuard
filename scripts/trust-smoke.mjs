@@ -34,6 +34,11 @@ async function get(path, api = false, method = 'GET', status = 200) {
   if (process.env.CANDIDATE) assert.equal(r.headers.get('x-xguard-worker-version-id'), process.env.CANDIDATE);
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   if (!legacy) assert.ok(r.headers.has('strict-transport-security'));
+  if (!legacy && r.headers.get('content-type')?.startsWith('text/html')) {
+    assert.match(r.headers.get('cache-control'), /\bno-transform\b/, path);
+    assert.doesNotMatch(r.headers.get('content-security-policy'), /static\.cloudflareinsights\.com/, path);
+    assert.doesNotMatch(await r.clone().text(), /static\.cloudflareinsights\.com\/beacon\.min\.js/i, path);
+  }
   if (path === '/')
     console.log(
       'Worker',
