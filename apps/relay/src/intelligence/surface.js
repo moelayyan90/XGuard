@@ -73,6 +73,12 @@ function final(request,res,env) {
   if(res.ok && isRead(request) && cacheable.test(pathname)&& !['authorization','cookie','x-xguard-checkout-token','x-xguard-prepaid-order','x-xguard-quote','payment-signature'].some(k=>request.headers.has(k))){
     h.set('cache-control','public, max-age=60');h.set('cdn-cache-control','public, max-age=120');h.set('cloudflare-cdn-cache-control','public, max-age=120');
   }
+  // Keep the edge from appending a Web Analytics script that our CSP rejects.
+  // In particular, checkout and private forms must not run third-party analytics.
+  if (h.get('content-type')?.toLowerCase().startsWith('text/html')) {
+    for (const name of ['cache-control','cdn-cache-control','cloudflare-cdn-cache-control'])
+      h.append(name,'no-transform');
+  }
   h.set('access-control-allow-origin','*'); h.set('access-control-allow-methods','GET, HEAD, POST, OPTIONS');
   h.set('access-control-allow-headers','Content-Type, Accept, X-Guard-Client, Idempotency-Key, Payment-Signature, Authorization, X-XGuard-Credit, X-XGuard-Checkout-Token, X-XGuard-Prepaid-Order, X-XGuard-Quote, MCP-Protocol-Version, A2A-Version');
   h.set('access-control-expose-headers','Payment-Required, Payment-Response, X-XGuard-Quote, X-XGuard-Payment-Identifier, Idempotency-Key, X-XGuard-Worker-Version-Tag, X-XGuard-Intelligence-Writer');

@@ -98,6 +98,11 @@ for (const path of [
   const r = await get(path);
   assert.equal(r.status, 200, path);
   assert.ok(sitemap.includes('https://xguardgate.com' + path + '</loc>'), path);
+  for (const name of ['cache-control', 'cdn-cache-control', 'cloudflare-cdn-cache-control']) {
+    assert.match(r.headers.get(name), /(?:^|, )no-transform(?:,|$)/, name + ' ' + path);
+    assert.match(r.headers.get(name), path.startsWith('/trust-index') ? /public/ : /no-store/, path);
+  }
+  assert.doesNotMatch(r.headers.get('content-security-policy'), /cloudflareinsights|unsafe-eval/);
   const { document } = parseHTML(await r.text());
   for (const tag of document.querySelectorAll('script[type="application/ld+json"]'))
     JSON.parse(tag.textContent);
@@ -206,3 +211,11 @@ assert.ok(previewRequest(new Request(stage + '/badge/xguard.svg'), isolated));
   assert.equal(upgraded.revision, index.revision);
   console.log('Passed mixed Worker / Durable Object upgrade, no stale seals, no write or error fallback');
 }
+
+for (const path of ['/checkout', '/v2/audit?target=xguard&format=html', '/claim?target=xguard']) {
+  const r = await get(path);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('cache-control'), /private, no-store, no-transform/);
+  assert.doesNotMatch(await r.text(), /static\.cloudflareinsights\.com\/beacon/);
+}
+assert.equal((await get('/trust-index.json')).headers.get('cache-control'), 'public, max-age=60');
