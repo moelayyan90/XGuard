@@ -92,6 +92,15 @@ if (!legacy) {
   ]) {
     const r = await get('/' + p);
     assert.ok(r.headers.has('content-security-policy'));
+    if (process.env.REQUIRE_FORM_PROTECTION === '1' && ['claim', 'enterprise', 'audit'].includes(p)) {
+      const html = await r.text();
+      assert.ok(/class="cf-turnstile"[^>]+data-sitekey="0x[A-Za-z0-9_-]{18,60}"/.test(html), 'Missing form challenge on ' + p);
+      assert.ok(html.includes('https://challenges.cloudflare.com/turnstile/v0/api.js'));
+      for (const rule of ['frame-src', 'script-src']) {
+        const directive = r.headers.get('content-security-policy').split(';').find(s=>s.trim().startsWith(rule+' '));
+        assert.ok(directive?.includes('https://challenges.cloudflare.com'), 'Challenge blocked by CSP');
+      }
+    }
     assert.match(r.headers.get('cache-control'), p.startsWith('trust-index') ? /public/ : /no-store/);
   }
   const index = await (await get('/trust-index.json')).json();

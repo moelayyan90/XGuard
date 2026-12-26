@@ -33,7 +33,7 @@ const form = (path, body, cta, challenge) =>
   path +
   '">' +
   body +
-  (challenge ? '<div class="cf-turnstile" data-sitekey="' + e(challenge) + '"></div>' : '') +
+  (challenge ? '<div class="cf-turnstile" data-size="compact" data-appearance="interaction-only" data-sitekey="' + e(challenge) + '"></div>' : '') +
   '<button class="card-action">' +
   cta +
   '</button><output aria-live="polite"></output></form>';
@@ -332,6 +332,10 @@ export async function page(url, env) {
 export const client = String.raw`document.addEventListener('submit',async ev=>{
  ev.preventDefault();
  const f=ev.target, out=f.querySelector('output'), button=f.querySelector('button'),data=Object.fromEntries(new FormData(f));
+ if(f.querySelector('.cf-turnstile')&&!data['cf-turnstile-response']){
+   out.textContent='Wait for the security check to finish. If it does not load, allow challenges.cloudflare.com and reload.';
+   return;
+ }
  out.textContent='Checking…';button.disabled=true;
  try{
  const body=data.query?JSON.parse(data.query):data.receipt?(data.receipt.trim().startsWith('{')?JSON.parse(data.receipt):{id:data.receipt.trim()}):data;
