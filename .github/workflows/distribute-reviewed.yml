@@ -1,0 +1,69 @@
+name: Release reviewed Gatekeeper and guard assets
+on:
+  push:
+    branches: [ops/xguard-activation-20261226]
+    paths: [.github/workflows/distribute-reviewed.yml]
+permissions: {}
+concurrency:
+  group: xguard-guard-v2.0.0
+  cancel-in-progress: false
+jobs:
+  distribute:
+    if: github.repository == 'moelayyan90/XGuard' && github.actor == 'moelayyan90' && github.event.before == 'd180c95ead823748f5baf408795cd4e040a6530e'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: distribution/v2.0.0
+      - name: Check the exact reviewed bytes and require passing upstream runs
+        working-directory: distribution/v2.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: 588b4067ae610dd13a38f941f6a8b17d6921923d
+        run: |
+          set -euo pipefail
+          echo 'cde299f8c6391717f6d8130ddc77ebb0361ff40ea761665b6334cfae36170d85  SHA256SUMS' | sha256sum -c -
+          test "$(find . -mindepth 1 -maxdepth 1 -type f | wc -l)" -eq 7
+          test -z "$(find . -mindepth 1 ! -type f)"
+          sha256sum -c SHA256SUMS
+          for id in 51911615149 51911612512 51909026176; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" | jq -e --arg sha "$COMMIT" '.head_sha==$sha and .conclusion=="success"'
+          done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$COMMIT"
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v2.0.0" | jq -e 'map(select(.ref=="refs/tags/v2.0.0")) | length==0'
+          cat > "$RUNNER_TEMP/notes.md" <<'TEXT'
+          Check an agent action before it runs. Verify the decision afterward.
+
+          [Trust Index](https://xguardgate.com/trust-index) · [Verify a receipt](https://xguardgate.com/verify) · [MCP manifest](https://xguardgate.com/server.json)
+
+          The Node guard, CLI and Python distributions are version 2.0.0. Use the published files below. The hosted MCP service uses manifest 7.0.0. Check the downloaded assets against SHA256SUMS before installation.
+
+          ~~~sh
+          npm install https://github.com/moelayyan90/XGuard/releases/download/v2.0.0/xguard-mcp-guard-2.0.0.tgz
+          python -m pip install https://github.com/moelayyan90/XGuard/releases/download/v2.0.0/xguard_mcp_guard-2.0.0-py3-none-any.whl
+          npx --yes --package=https://github.com/moelayyan90/XGuard/releases/download/v2.0.0/xguard-gate-2.0.0.tgz xguard-gate audit . --plan
+          ~~~
+
+          Run the local plan before sending any approved documents. The root action retains its ATS-100 default. For clearance, use the dedicated Gatekeeper in an authorized job after checkout.
+
+          ~~~yaml
+          - uses: moelayyan90/XGuard/.github/actions/xguard-gate@588b4067ae610dd13a38f941f6a8b17d6921923d
+            with:
+              team-key: DOLLAR{{ secrets.XGUARD_TEAM_KEY }}
+          ~~~
+
+          Free discovery and price checks. Successful legacy operations cost USD 0.001. Check [pricing](https://xguardgate.com/#pricing) before granting any payment authority. The Gatekeeper archive was built from ce1e18a6facd. Its source files are unchanged at the release commit.
+          TEXT
+          sed -i 's/DOLLAR/$/' "$RUNNER_TEMP/notes.md"
+          gh release create v2.0.0 --target "$COMMIT" --title "XGuard Pre-Action Trust Gate · Gatekeeper and guards 2.0.0" --notes-file "$RUNNER_TEMP/notes.md" --latest=false SHA256SUMS gatekeeper.zip server.json xguard-gate-2.0.0.tgz xguard-mcp-guard-2.0.0.tgz xguard_mcp_guard-2.0.0-py3-none-any.whl xguard_mcp_guard-2.0.0.tar.gz
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v2.0.0" --jq .sha)" = "$COMMIT"
+          gh release download v2.0.0 -D "$RUNNER_TEMP/verify"
+          cd "$RUNNER_TEMP/verify"
+          echo 'cde299f8c6391717f6d8130ddc77ebb0361ff40ea761665b6334cfae36170d85  SHA256SUMS' | sha256sum -c -
+          sha256sum -c SHA256SUMS
