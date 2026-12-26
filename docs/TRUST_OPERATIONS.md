@@ -76,7 +76,7 @@ Preserve existing Cloudflare secrets. Enter new settings in protected environmen
 | `XGUARD_TEAM_KEY` | At least 32 random characters. Team access stays closed when absent. |
 | `XGUARD_BILLING_VERIFIED`, `XGUARD_BILLING_TEAM`, `XGUARD_BILLING_CLEARANCE`, `XGUARD_BILLING_ENTERPRISE`, `XGUARD_BILLING_AUDIT` | Optional approved HTTPS buy.stripe.com payment links. Confirm price, currency, interval and legal merchant before enabling. Otherwise invoice inquiries are stored. |
 | `STRIPE_WEBHOOK_SECRET` | Endpoint-specific signing secret for `POST /v2/webhooks/billing`. Without it the handler returns 503. It validates the raw bytes, signature and five-minute time window and deduplicates event IDs. |
-| `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` | Set together for the two production hosts. Partial configuration closes the form. Origin checks, input limits, honeypot and throttling still run without Turnstile. |
+| `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET` | Managed widget for both production hosts. Keep the site key as plain text and the secret encrypted. The release checks both bindings and tests the widget script and frame CSP before promotion. Partial configuration closes the form. Origin checks, input limits, honeypot and throttling still run without Turnstile. |
 | `LIVE_ADMIN_KEY` | Existing owner access to `GET /v2/admin/inbox` and `POST /v2/admin/approve`. Use a server-side client. |
 | `XGUARD_INDEX_TOKEN` | Optional operator-only fallback for an authenticated manual import, at least 32 random characters. The scheduled main workflow uses a short-lived, revision-bound GitHub OIDC identity without a stored key. |
 
