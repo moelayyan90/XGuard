@@ -1,0 +1,32 @@
+name: Refresh the live public evidence through the approved workflow
+on:
+  push:
+    branches: [ops/xguard-activation-20261226]
+    paths: [.github/workflows/refresh-reviewed-index.yml]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  refresh:
+    if: github.repository == 'moelayyan90/XGuard' && github.actor == 'moelayyan90' && github.event.before == '83b0a9e61e7e54408964b6044460e8d349aecbc4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Start one rate-limited scan on the deployed commit, without notifications
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "588b4067ae610dd13a38f941f6a8b17d6921923d"
+          curl -fsS --max-time 18 -D "$RUNNER_TEMP/status" https://xguardgate.com/trust-index.json -o "$RUNNER_TEMP/index.json"
+          grep -qi '^x-xguard-worker-version-tag: git-588b4067ae61' "$RUNNER_TEMP/status"
+          jq -e '.storage=="connected" and (.entries | length)==100' "$RUNNER_TEMP/index.json"
+          active=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/trust-index-refresh.yml/runs?per_page=5" --jq '[.workflow_runs[] | select(.status!="completed")] | length')
+          if [ "$active" -gt 0 ]; then
+            echo 'An index run is already active. Use its results.'
+          elif jq -e 'any(.entries[]; .stale==true)' "$RUNNER_TEMP/index.json" >/dev/null; then
+            gh workflow run trust-index-refresh.yml --ref main
+          else
+            echo 'All status pages were already refreshed. No duplicate run required.'
+          fi
