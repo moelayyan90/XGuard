@@ -17,9 +17,15 @@ test('form protection loads only on lead forms, with no private material in HTML
     const html = await r.text();
     assert.ok(!html.includes(challenge.TURNSTILE_SECRET));
     assert.equal(html.includes(challenge.TURNSTILE_SITE_KEY), form);
-    assert.equal(html.includes('https://challenges.cloudflare.com/turnstile/v0/api.js'), form);
+    const scripts = Array.from(html.matchAll(/<script src="([^"]+)"/g), m => m[1]);
+    const provider = 'https://challenges.cloudflare.com';
+    assert.equal(scripts.some(src => src === provider + '/turnstile/v0/api.js'), form);
     assert.equal(html.includes('data-size="compact"'), form);
-    assert.equal(r.headers.get('content-security-policy').includes('https://challenges.cloudflare.com'), form);
+    const policies = r.headers.get('content-security-policy').split(';').map(s => s.trim().split(/\s+/));
+    for (const rule of ['frame-src', 'connect-src', 'script-src']) {
+      assert.deepEqual(policies.filter(([name]) => name === rule),
+        [[rule, "'self'", ...(form ? [provider] : [])]]);
+    }
   }
 });
 

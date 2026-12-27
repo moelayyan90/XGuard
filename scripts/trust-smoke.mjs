@@ -95,10 +95,13 @@ if (!legacy) {
     if (process.env.REQUIRE_FORM_PROTECTION === '1' && ['claim', 'enterprise', 'audit'].includes(p)) {
       const html = await r.text();
       assert.ok(/class="cf-turnstile"[^>]+data-sitekey="0x[A-Za-z0-9_-]{18,60}"/.test(html), 'Missing form challenge on ' + p);
-      assert.ok(html.includes('https://challenges.cloudflare.com/turnstile/v0/api.js'));
-      for (const rule of ['frame-src', 'script-src']) {
-        const directive = r.headers.get('content-security-policy').split(';').find(s=>s.trim().startsWith(rule+' '));
-        assert.ok(directive?.includes('https://challenges.cloudflare.com'), 'Challenge blocked by CSP');
+      const provider = 'https://challenges.cloudflare.com';
+      const scripts = Array.from(html.matchAll(/<script src="([^"]+)"/g), m => m[1]);
+      assert.ok(scripts.some(src => src === provider + '/turnstile/v0/api.js'), 'Challenge script mismatch');
+      const policies = r.headers.get('content-security-policy').split(';').map(s => s.trim().split(/\s+/));
+      for (const rule of ['frame-src', 'connect-src', 'script-src']) {
+        assert.deepEqual(policies.filter(([name]) => name === rule), [[rule, "'self'", provider]],
+          'Unexpected form policy for ' + rule);
       }
     }
     assert.match(r.headers.get('cache-control'), p.startsWith('trust-index') ? /public/ : /no-store/);
