@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
+import { requireBindings, uploadWithForms } from './trust-form-release.mjs';
 import { checkProduction } from './paid-intelligence-production.mjs';
 
 const sha=process.env.DEPLOY_SHA;
@@ -52,7 +53,7 @@ async function retry(fn,count=5) {
 }
 const evidence=async(candidate,full)=>{
   const observed=await checkProduction({candidate,tag,full});
-  run('node',['scripts/trust-smoke.mjs'],{PATH:process.env.PATH,EXPECTED_TAG:tag,...(candidate?{CANDIDATE:candidate}:{})});
+  run('node',['scripts/trust-smoke.mjs'],{PATH:process.env.PATH,REQUIRE_FORM_PROTECTION:'1',EXPECTED_TAG:tag,...(candidate?{CANDIDATE:candidate}:{})});
   const report=run('node',['scripts/c2sp-stability-audit.mjs'],{
     ...releaseEnv,EXPECTED_XGUARD_TAG:tag,...(candidate?{CANDIDATE_WORKER_ID:candidate}:{}),
   });
@@ -64,10 +65,18 @@ if (previous===sha) {
   await retry(()=>evidence(undefined,true));
 } else {
   assert.equal(single(),control);
-  const output=wr('versions','upload','--tag',tag,'--message','XGuard paid-only release '+sha);
+  const {output,baseline}=await uploadWithForms({
+    control,view,config:relayConfig,env:releaseEnv,
+    upload:config=>run('apps/relay/node_modules/.bin/wrangler',[
+      'versions','upload','--tag',tag,'--message','XGuard paid-only release '+sha,'--config',config,
+    ]),
+  });
   const candidate=output.match(/Worker Version ID:\s*([a-f0-9-]{36})/)?.[1];
   assert.ok(candidate && candidate!==control);
-  assert.equal(view(candidate).annotations?.['workers/tag'],tag);
+  const uploaded=view(candidate);
+  assert.equal(uploaded.annotations?.['workers/tag'],tag);
+  requireBindings(baseline,uploaded);
+  console.log('Verified form protection and existing binding types before release',candidate);
   let changed=false;
   function deploy(percent) {
     assert.ok(versions().every(v=>[control,candidate].includes(v.version_id)),'A different deployment is already active');

@@ -3,6 +3,7 @@ set -euo pipefail
 export WRANGLER_SEND_METRICS=false
 node apps/relay/test/trust-contracts.mjs
 node apps/relay/test/trust-workerd.mjs
+node --test apps/relay/test/trust-protection.test.mjs
 node apps/relay/test/prepaid-workerd.mjs --with-clearance
 for pkg in xguard-gate xguard-mcp-guard; do
   dir="packages/$pkg"

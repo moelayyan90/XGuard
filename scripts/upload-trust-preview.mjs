@@ -69,22 +69,47 @@ try {
         process.env.GITHUB_STEP_SUMMARY,
         'Isolated preview ' + origin + ' · ' + tag + ' · control ' + before[0].version_id + '\n',
       );
-    for (let n = 0; n < 5; n++) {
-      try {
-        execFileSync(process.execPath, ['scripts/trust-smoke.mjs'], {
-          env: { PATH: process.env.PATH, EXPECTED_TAG: tag, XGUARD_PREVIEW_URL: origin },
-          stdio: 'inherit',
+    // Edge locations can briefly return different versions after a workers.dev update.
+    // Wait for the public preview pages before re-running the complete version-pinned checks.
+    const env = { PATH: process.env.PATH, EXPECTED_TAG: tag, XGUARD_PREVIEW_URL: origin };
+    const deadline = Date.now() + 240000;
+    for (;;) {
+      let visible = true;
+      for (const path of ['/', '/checkout', '/claim', '/trust-index.json']) {
+        const r = await fetch(origin + path, {
+          headers: { 'cache-control': 'no-cache', 'x-xguard-traffic-class': 'synthetic' },
+          redirect: 'error',
+          signal: AbortSignal.timeout(15000),
         });
-        break;
-      } catch {
-        if (n === 4) throw Error('Preview smoke failed');
-        await delay(10000);
+        await r.body?.cancel();
+        assert.equal(r.status, 200, path);
+        if (r.headers.get('x-xguard-worker-version-tag') !== tag) {
+          visible = false;
+          break;
+        }
       }
+      if (visible) {
+        // Preserve all smoke and receipt assertions. A stale response here restarts the entire suite.
+        try {
+          for (const file of ['scripts/trust-smoke.mjs', 'scripts/verify-index-receipts.mjs']) {
+            const report = execFileSync(process.execPath, [file], {
+              env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+            });
+            console.log(report.trim());
+          }
+          break;
+        } catch (error) {
+          const message = String(error.stderr);
+          if (!message.includes('Worker version changed during verification') &&
+              !(/actual: 'git-[a-f0-9]{12,40}'/.test(message) && message.includes("expected: '" + tag + "'"))) {
+            throw error;
+          }
+        }
+      }
+      assert.ok(Date.now() < deadline, 'Preview did not converge on the selected commit');
+      console.log('Waiting for consistent preview responses for', tag);
+      await delay(10000);
     }
-    execFileSync(process.execPath, ['scripts/verify-index-receipts.mjs'], {
-      env: { PATH: process.env.PATH, EXPECTED_TAG: tag, XGUARD_PREVIEW_URL: origin },
-      stdio: 'inherit',
-    });
     assert.match(before[0].version_id, /^[a-f0-9-]{36}$/);
     wr(prod, 'versions', 'deploy', before[0].version_id + '@100', '--yes', '--dry-run');
     assert.deepEqual(current(), before);

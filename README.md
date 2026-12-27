@@ -13,18 +13,17 @@ The v2 links and self-observation badges below target the release domain. Check 
 
 ## Run the gate
 
-The npm and Python distributions are staged for review. Use the checked-out source until the packages are published. From the repository root, build with Node 24 and install the Python package in a dedicated Python 3.11+ environment.
+Install the [2.0.0 release](https://github.com/moelayyan90/XGuard/releases/tag/v2.0.0) from GitHub. Verify downloaded files against SHA256SUMS. Use Node 24 and a Python 3.11+ virtual environment. The [official MCP listing](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.moelayyan90%2Fxguard/versions/7.0.0) uses a separate service version.
 
 ```sh
-npm ci --prefix packages/xguard-mcp-guard
-npm run build --prefix packages/xguard-mcp-guard
-python -m pip install ./packages/xguard-mcp-guard-py
+npm install https://github.com/moelayyan90/XGuard/releases/download/v2.0.0/xguard-mcp-guard-2.0.0.tgz
+python -m pip install https://github.com/moelayyan90/XGuard/releases/download/v2.0.0/xguard_mcp_guard-2.0.0-py3-none-any.whl
 ```
 
 JavaScript and TypeScript callers can put this single call around an MCP, OpenAI, Anthropic, A2A or LangChain function. The example callback has no side effects.
 
 ```js
-import { guard } from './packages/xguard-mcp-guard/dist/index.js'
+import { guard } from 'xguard-mcp-guard'
 await guard({action:'read', target:'xguard'}, () => 'permitted', {apiKey:process.env.XGUARD_TEAM_KEY})
 ```
 
@@ -69,7 +68,7 @@ Require `valid: true`, match target, request hash, nonce, evidence and age, then
 After a trusted checkout, add the following step to an authorized job. Keep keys out of untrusted fork workflows. Pin the revision reviewed by your team.
 
 ```yaml
-- uses: moelayyan90/XGuard/.github/actions/xguard-gate@fc632332c9b211a3dcee8f29f6a155c989d917b7
+- uses: moelayyan90/XGuard/.github/actions/xguard-gate@588b4067ae610dd13a38f941f6a8b17d6921923d
   with:
     team-key: ${{ secrets.XGUARD_TEAM_KEY }}
 ```
@@ -77,9 +76,7 @@ After a trusted checkout, add the following step to an authorized job. Keep keys
 The default blocks failed or incomplete checks. The [root action](action.yml) retains its ATS-100 default. Use `mode: clearance` for the new path. [GitLab template](.gitlab/xguard-ci.yml) · [CLI instructions](packages/xguard-gate/README.md)
 
 ```sh
-npm ci --prefix packages/xguard-gate
-npm run build --prefix packages/xguard-gate
-node packages/xguard-gate/dist/cli.js audit . --plan
+npx --yes --package=https://github.com/moelayyan90/XGuard/releases/download/v2.0.0/xguard-gate-2.0.0.tgz xguard-gate audit . --plan
 ```
 
 Review the plan before sending any data. Supply only approved, non-secret project documents. After registry publication the command will be `npx xguard-gate audit .`.
