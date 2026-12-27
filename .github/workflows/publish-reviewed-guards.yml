@@ -1,0 +1,109 @@
+name: Verify registry authorization for reviewed 2.0.0 distributions
+on:
+  push:
+    branches: [ops/xguard-activation-20261226]
+    paths: [.github/workflows/publish-reviewed-guards.yml]
+permissions: {}
+concurrency:
+  group: xguard-registries-v2-0-0
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.repository == 'moelayyan90/XGuard' && github.actor == 'moelayyan90' && github.event.before == 'a6ce6eeb11ee8694b6602997f6c3afb7ed208bf3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: distribution/v2.0.0
+      - name: Match reviewed files against the immutable checksums and public release
+        working-directory: distribution/v2.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v2.0.0" --jq .sha)" = 588b4067ae610dd13a38f941f6a8b17d6921923d
+          echo 'cde299f8c6391717f6d8130ddc77ebb0361ff40ea761665b6334cfae36170d85  SHA256SUMS' | sha256sum -c -
+          sha256sum -c SHA256SUMS
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v2.0.0" > "$RUNNER_TEMP/release.json"
+          while read -r sha file; do
+            jq -e --arg file "$file" --arg sha "sha256:$sha" 'any(.assets[]; .name==$file and .digest==$sha)' "$RUNNER_TEMP/release.json" >/dev/null
+          done < SHA256SUMS
+          echo 'Reviewed bytes and GitHub Release assets match.'
+  npm:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: distribution/v2.0.0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Publish only the two reviewed tarballs with the configured npm identity
+        working-directory: distribution/v2.0.0
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo '::error::No authorized npm publishing identity is configured. GitHub downloads remain live.'
+            exit 1
+          fi
+          if ! npm whoami --registry=https://registry.npmjs.org >/dev/null 2>&1; then
+            echo '::error::npm authorization unavailable.'
+            exit 1
+          fi
+          for name in xguard-mcp-guard xguard-gate; do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 12 "https://registry.npmjs.org/$name")" = 404
+          done
+          for name in xguard-mcp-guard xguard-gate; do
+            file="$name-2.0.0.tgz"
+            npm publish "./$file" --access public --ignore-scripts --registry=https://registry.npmjs.org
+            curl --fail --retry 3 --retry-all-errors --max-time 25 -sS "https://registry.npmjs.org/$name/-/$file" -o "$RUNNER_TEMP/$file"
+            cmp "$file" "$RUNNER_TEMP/$file"
+          done
+  pypi:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: distribution/v2.0.0
+      - name: Stop if the project name is already registered
+        run: |
+          set -euo pipefail
+          test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 https://pypi.org/pypi/xguard-mcp-guard/json)" = 404
+          (cd distribution/v2.0.0 && sha256sum -c SHA256SUMS)
+          mkdir reviewed-python
+          cp distribution/v2.0.0/xguard_mcp_guard-2.0.0{.tar.gz,-py3-none-any.whl} reviewed-python/
+      - name: Require PyPI trusted publisher authorization
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          packages-dir: reviewed-python/
+          verbose: false
+          verify-metadata: true
+      - name: Match both PyPI files with the inspected bytes
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 3 --retry-all-errors --max-time 25 https://pypi.org/pypi/xguard-mcp-guard/2.0.0/json -o "$RUNNER_TEMP/pypi.json"
+          cd reviewed-python
+          for file in *; do
+            sha=$(sha256sum "$file" | cut -d' ' -f1)
+            jq -e --arg file "$file" --arg sha "$sha" 'any(.urls[]; .filename==$file and .digests.sha256==$sha)' "$RUNNER_TEMP/pypi.json"
+          done
